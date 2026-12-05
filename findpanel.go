@@ -46,7 +46,7 @@ func (n *note) findCommand(cmd editor.Command, act func(*editor.FindBar)) {
 		n.code.Run(cmd)
 	}
 	n.find.act = act
-	n.win.Update(func() {})
+	n.ws.redraw()
 }
 
 // replacementFor returns the replacement the editor expands for what was

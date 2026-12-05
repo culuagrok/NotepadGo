@@ -41,16 +41,17 @@ func (n *note) setText(text string) {
 	n.text = text
 	n.code.Buffer.Reset(text)
 	n.seen = n.code.Buffer.Version()
+	n.rev++
 }
 
 // syncPath follows the document's path: its highlighting, soft wrap for
 // Markdown, and the folder the preview loads images from.
 func (n *note) syncPath() {
-	path := n.doc.State().Path
-	if path == n.path && n.code.Buffer.Language() == languageFor(path) {
+	path := n.path
+	if path == n.shown && n.code.Buffer.Language() == languageFor(path) {
 		return
 	}
-	n.path = path
+	n.shown = path
 	n.code.Buffer.SetLanguage(languageFor(path))
 	n.code.SoftWrap = isMarkdown(path)
 	n.md.LoadImage = nil
@@ -59,19 +60,27 @@ func (n *note) syncPath() {
 	}
 }
 
-// syncText takes the editor's text into the document once it changes.
-func (n *note) syncText() {
-	if v := n.code.Buffer.Version(); v != n.seen {
-		n.seen = v
-		n.text = n.code.Buffer.String()
-		n.doc.Set(file{Text: n.text, Encoding: n.encoding(), EOL: n.eol()})
+// syncText takes the editor's text into the document once it changes,
+// and reports whether it did.
+func (n *note) syncText() bool {
+	v := n.code.Buffer.Version()
+	if v == n.seen {
+		return false
 	}
+	n.seen = v
+	n.text = n.code.Buffer.String()
+	n.rev++
+	n.updateEdited()
+	n.ws.touch()
+	return true
 }
 
 // editorPane builds the editor, which fills the room it is given.
 func (n *note) editorPane(c *ui.Context) {
 	editor.View(c.Key("editor"), n.code).Grow(1).FillWidth().AutoFocus()
-	n.syncText()
+	if n.syncText() {
+		c.Invalidate() // the tab and the title show the change
+	}
 }
 
 // previewPane builds the Markdown preview of the text.
@@ -91,11 +100,4 @@ func (n *note) body(c *ui.Context) {
 		func() { ui.Column(c).Fill().Children(func() { n.editorPane(c) }) },
 		func() { ui.Column(c).Fill().Children(func() { n.previewPane(c) }) },
 	).SplitReset(50).Grow(1).FillWidth()
-}
-
-// togglePreview shows or hides the Markdown preview of n's window.
-func (n *note) togglePreview() {
-	n.preview = !n.preview
-	syncMenus(n)
-	n.win.Update(func() {})
 }
