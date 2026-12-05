@@ -56,6 +56,8 @@ type note struct {
 	seen uint64 // the buffer's version text was taken from
 	path string // the path the highlighting was chosen for
 
+	find findPanel // the Find and Replace panel
+
 	preview bool    // the Markdown preview shows
 	split   float32 // the editor's share of the width, in percent
 	md      markdown.Options
@@ -84,6 +86,7 @@ func (n *note) view(c *ui.Context) {
 		}
 		n.syncPath()
 		n.body(c)
+		n.findPanelView(c)
 		ui.Row(c).Padding(4, 10).Gap(16).Children(func() {
 			status := "Saved"
 			switch {
@@ -288,6 +291,7 @@ func main() {
 			{Role: mygo.RoleQuit},
 		}},
 		{Role: mygo.RoleEditMenu},
+		findMenu(),
 		{Label: "View", Submenu: []*mygo.MenuItem{
 			{Label: "Theme", Submenu: []*mygo.MenuItem{
 				themeItem("System", mygo.ThemeSystem, current),
@@ -319,7 +323,7 @@ func main() {
 			{Name: "Text Document", Extensions: []string{"txt", "log", "ini", "csv"}},
 			{Name: "Markdown Document", Extensions: []string{"md", "markdown"}},
 		},
-		New:   func() file { return file{Encoding: defaultEncoding, EOL: defaultLineEnding()} },
+		New: func() file { return file{Encoding: defaultEncoding, EOL: defaultLineEnding()} },
 		Read: func(r io.Reader) (file, error) {
 			b, err := io.ReadAll(r)
 			if err != nil {
@@ -341,6 +345,7 @@ func main() {
 		Window: func(doc *mygo.Document[file]) *mygo.Window {
 			n := &note{doc: doc, text: doc.Content().Text, code: newEditor(doc.Content().Text), split: 50}
 			n.seen = n.code.Buffer.Version()
+			n.code.RenderFindBar = n.renderFindBar
 			n.preview = isMarkdown(doc.State().Path) // Markdown opens beside its preview
 			n.win = mygo.NewWindow(mygo.WindowOptions{Width: 800, Height: 600, StateKey: "note", Content: ui.View(n.view)})
 			notes[n.win] = n

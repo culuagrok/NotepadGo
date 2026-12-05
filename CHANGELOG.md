@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Find and Replace panel at the bottom of the window, as in Sublime Text: toggles for regular expression (Alt+R), match case (Alt+C), whole word (Alt+W) and in selection, a live match count, Find / Find Prev / Find All, and Replace / Replace All (one undo step). An invalid regular expression says why.
+- Regular-expression replacements take `\1` or `$1` for groups, and `\n` and `\t` for a newline and a tab.
+- New Find menu: Find (Ctrl+F), Find Next (F3), Find Previous (Shift+F3), Find All (Alt+F3), Replace (Ctrl+H), Replace Next (Ctrl+Shift+H), Use Selection for Find (Ctrl+E), Find in Selection and Go to Line (Ctrl+G).
+
 ## 0.2.0
 
 - Syntax highlighting: Markdown, and about 40 other formats such as JSON, YAML, HTML and Go, chosen by the file's name. Plain text stays plain.
