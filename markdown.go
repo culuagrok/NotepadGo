@@ -77,6 +77,7 @@ func (n *note) syncText() bool {
 
 // editorPane builds the editor, which fills the room it is given.
 func (n *note) editorPane(c *ui.Context) {
+	n.syncZoom(c)
 	editor.View(c.Key("editor"), n.code).Grow(1).FillWidth().AutoFocus()
 	if n.syncText() {
 		c.Invalidate() // the tab and the title show the change

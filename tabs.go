@@ -36,6 +36,9 @@ type workspace struct {
 	queued  bool     // a session snapshot is due
 	seq     uint64   // counts session snapshots
 	discard bool     // quit without keeping unsaved changes
+
+	fontSize   float32 // the size of the text the zoom gives; 0: the default
+	zoomScroll float32 // a precise scroll with Ctrl held, short of a step
 }
 
 // ws is the workspace of the app. Main thread only.
@@ -570,7 +573,7 @@ func (w *workspace) view(c *ui.Context) {
 	}
 	// Files dropped anywhere on the window, from Explorer, Finder or a file
 	// manager, open in tabs.
-	root := ui.Column(c).Fill()
+	root := ui.Column(c).Fill().HandleInput(w.zoomInput)
 	if files := root.DroppedFiles(); files != nil {
 		act(func() { w.openDropped(files) })
 	}

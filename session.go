@@ -52,6 +52,8 @@ type sessionData struct {
 	Version int          `json:"version"`
 	Active  int          `json:"active"`
 	Tabs    []sessionTab `json:"tabs"`
+	// FontSize is the size of the text the zoom gives; 0 is the default.
+	FontSize float32 `json:"fontSize,omitempty"`
 }
 
 // backup is the text of a tab with unsaved changes, and its rev.
@@ -188,7 +190,7 @@ func (w *workspace) touch() {
 
 // snapshot is the session as the tabs are now.
 func (w *workspace) snapshot() (sessionData, map[string]backup) {
-	d := sessionData{Version: 1}
+	d := sessionData{Version: 1, FontSize: w.fontSize}
 	texts := map[string]backup{}
 	for i, n := range w.notes {
 		if n.path == "" && n.text == "" {
@@ -272,6 +274,9 @@ func (w *workspace) restore() {
 	if err != nil {
 		log.Println("session:", err)
 		return
+	}
+	if d.FontSize != 0 {
+		w.fontSize = min(max(d.FontSize, minTextSize), maxTextSize)
 	}
 	for i, t := range d.Tabs {
 		if t.Path != "" && w.openNote(t.Path) != nil {

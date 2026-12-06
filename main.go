@@ -256,6 +256,10 @@ func main() {
 				}
 			}},
 			mygo.Separator(),
+			command("Zoom In", "CmdOrCtrl+=", (*workspace).zoomIn),
+			command("Zoom Out", "CmdOrCtrl+-", (*workspace).zoomOut),
+			command("Restore Default Zoom", "CmdOrCtrl+0", (*workspace).resetZoom),
+			mygo.Separator(),
 			command("Next Tab", "CmdOrCtrl+PageDown", func(w *workspace) { w.cycle(1) }),
 			command("Previous Tab", "CmdOrCtrl+PageUp", func(w *workspace) { w.cycle(-1) }),
 		}},
