@@ -124,6 +124,7 @@ func (n *note) findPanelView(c *ui.Context) {
 		c.OnShortcut(ui.Alt, ui.KeyR, func() { *regex = !*regex })
 		c.OnShortcut(ui.Alt, ui.KeyC, func() { *f.CaseSensitive() = !*f.CaseSensitive() })
 		c.OnShortcut(ui.Alt, ui.KeyW, func() { *f.WholeWord() = !*f.WholeWord() })
+		c.OnShortcut(ui.Alt, ui.KeyEnter, func() { findAll(f) })
 
 		ui.Row(c).Gap(t.Space(1)).Children(func() {
 			toggle("find-regex", regex, ".*", "Regular expression (Alt+R)")
@@ -153,7 +154,7 @@ func (n *note) findPanelView(c *ui.Context) {
 				f.Previous()
 			}
 			if button("find-all", "Find All", "Select every match (Alt+Enter)", count > 0) {
-				f.SelectAll()
+				findAll(f)
 			}
 			if f.CanReplace() && button("find-toggle-replace", "⇅", "Show or hide Replace (Ctrl+H)", true) {
 				f.SetReplacing(!replacing)
@@ -182,6 +183,16 @@ func (n *note) findPanelView(c *ui.Context) {
 	})
 	// What the panel did shows once the editor builds again.
 	c.Invalidate()
+}
+
+// findAll selects every match and goes back to the text, which then
+// edits them all, as Sublime Text's Find All (Alt+Enter) does.
+func findAll(f *editor.FindBar) {
+	if count, _ := f.Matches(); count == 0 {
+		return
+	}
+	f.SelectAll()
+	f.Close()
 }
 
 // regexError is the short reason a regular expression is not one, as

@@ -32,7 +32,7 @@ func languageFor(path string) *editor.Language {
 
 // newEditor returns the state of the code editor that edits text.
 func newEditor(text string) *editor.State {
-	return &editor.State{Buffer: editor.NewBuffer(text)}
+	return &editor.State{Buffer: editor.NewBuffer(text), Bindings: selectionBindings}
 }
 
 // setText replaces the editor's text, without undo history, as when the
@@ -78,6 +78,9 @@ func (n *note) syncText() bool {
 func (n *note) editorPane(c *ui.Context) {
 	n.syncZoom(c)
 	n.code.SoftWrap = n.ws.wraps(n)
+	if n.code.OnInput == nil {
+		n.code.OnInput = n.editorInput
+	}
 	editor.View(c.Key("editor"), n.code).Grow(1).FillWidth().AutoFocus()
 	if n.syncText() {
 		c.Invalidate() // the tab and the title show the change

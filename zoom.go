@@ -96,9 +96,6 @@ func (w *workspace) zoomInput(ev ui.InputEvent) bool {
 func (n *note) syncZoom(c *ui.Context) {
 	w := n.ws
 	n.code.Font.Size = w.textSize()
-	if w != nil && n.code.OnInput == nil {
-		n.code.OnInput = w.zoomInput
-	}
 	var th *markdown.Theme
 	if w != nil && w.group().fontSize != 0 {
 		base := c.Theme().FontSize

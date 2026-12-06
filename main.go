@@ -274,6 +274,7 @@ func main() {
 		}},
 		{Role: mygo.RoleEditMenu},
 		findMenu(),
+		selectionMenu(),
 		{Label: "View", Submenu: []*mygo.MenuItem{
 			{Label: "Theme", Submenu: []*mygo.MenuItem{
 				themeItem("System", mygo.ThemeSystem, current),
@@ -303,7 +304,11 @@ func main() {
 			mygo.Separator(),
 			command("Zoom In", "CmdOrCtrl+=", (*workspace).zoomIn),
 			command("Zoom Out", "CmdOrCtrl+-", (*workspace).zoomOut),
-			command("Restore Default Zoom", "CmdOrCtrl+0", (*workspace).resetZoom),
+			command("Restore Default Zoom", "CmdOrCtrl+0", func(w *workspace) {
+				if !w.active().chord(ui.Cmd, ui.Key0) { // Ctrl+K, Ctrl+0 folds everything
+					w.resetZoom()
+				}
+			}),
 			mygo.Separator(),
 			command("Next Tab", "CmdOrCtrl+PageDown", func(w *workspace) { w.cycle(1) }),
 			command("Previous Tab", "CmdOrCtrl+PageUp", func(w *workspace) { w.cycle(-1) }),

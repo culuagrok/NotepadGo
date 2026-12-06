@@ -142,9 +142,10 @@ type note struct {
 	closing  bool  // asking whether to save before the tab closes
 	saving   bool  // a save is under way
 
-	code  *editor.State
-	seen  uint64 // the buffer's version text was taken from
-	shown string // the path the highlighting was chosen for
+	code   *editor.State
+	chordK bool   // Ctrl+K was pressed: the next key ends a chord
+	seen   uint64 // the buffer's version text was taken from
+	shown  string // the path the highlighting was chosen for
 
 	find findPanel // the Find and Replace panel
 
@@ -267,6 +268,9 @@ func (n *note) view(c *ui.Context) {
 			status = "Edited"
 		}
 		ui.Text(c, fmt.Sprintf("%d characters", len([]rune(n.text)))).FontSize(12).TextColor(t.TextMuted).Grow(1)
+		if k := len(n.code.Selections()); k > 1 {
+			ui.Text(c, fmt.Sprintf("%d selections", k)).FontSize(12).TextColor(t.TextMuted)
+		}
 		ui.Text(c, lineEndingByID(n.lineEnding).Short).FontSize(12).TextColor(t.TextMuted)
 		ui.Text(c, encodingByID(n.encoding).Label).FontSize(12).TextColor(t.TextMuted)
 		ui.Text(c, status).FontSize(12).TextColor(t.TextMuted)

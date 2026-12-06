@@ -6,6 +6,8 @@
 - Zoom, as in Notepad++: Ctrl + mouse wheel (or a touchpad's pinch) makes the text larger or smaller in every tab, the Markdown preview too. View > Zoom In (Ctrl+=), Zoom Out (Ctrl+-) and Restore Default Zoom (Ctrl+0) do the same. The status bar shows the zoom while it is not 100%, and clicking it restores it; the next launch keeps it.
 - View > Word Wrap (Alt+Z), as in Notepad++: long lines wrap at the window's edge instead of scrolling sideways, in every tab. Until you first toggle it, Markdown files wrap and other files don't; the next launch keeps your choice.
 - Tabs move between windows, as in browsers: drag a tab out of the window and let go to open it in a window of its own there, or let go over another NotepadGo window to move it there. Drop a tab on another tab to reorder them. A tab's right-click menu has Move to New Window, and File > New Window (Ctrl+Shift+N) opens an empty one. Every window comes back at the next launch; closing one of several windows closes its tabs, asking to save unsaved changes first.
+- Multiple selections, as in Sublime Text, with a new Selection menu: Quick Add Next (Ctrl+D) and Quick Skip Next (Ctrl+K, Ctrl+D), Split into Lines (Ctrl+Shift+L), Add Previous / Next Line (Ctrl+Alt+Up / Down), Expand Selection to Line (Ctrl+L), Select All Occurrences (Alt+F3), Single Selection, and Soft Undo / Redo (Ctrl+U, Ctrl+Shift+U). Alt+click adds or removes a caret, Alt+Shift+drag selects a column, and Escape goes back to one caret. The status bar counts the selections.
+- Alt+Enter in the find panel (or its Find All button) selects every match and puts you back in the text, as in Sublime Text, so typing edits them all at once.
 
 ## 0.3.0
 
