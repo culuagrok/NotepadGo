@@ -1,11 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Tabs: one window holds every open document, each in a tab with its own undo history, find panel and Markdown preview. New Tab (Ctrl+N), the + button, Close Tab (Ctrl+W), Close All Tabs (Ctrl+Shift+W), Save All (Ctrl+Alt+S), Next and Previous Tab (Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PageDown, Ctrl+PageUp). A dot marks a tab with unsaved changes; a middle click closes a tab, and its right-click menu has Close Others, Close Tabs to the Right, Close All, Copy Full Path, Copy File Name and Show in Folder.
 - Session snapshot, as in Notepad++: your tabs, and whatever they hold unsaved, untitled ones included, are backed up a moment after you type. Quitting no longer asks to save: the next launch opens the same tabs, still edited. A file another program changed meanwhile comes back with the Revert / Save bar.
 - Files opened while NotepadGo runs (from Explorer or the command line) open as tabs of the running window.
-
 - Find and Replace panel at the bottom of the window, as in Sublime Text: toggles for regular expression (Alt+R), match case (Alt+C), whole word (Alt+W) and in selection, a live match count, Find / Find Prev / Find All, and Replace / Replace All (one undo step). An invalid regular expression says why.
 - Regular-expression replacements take `\1` or `$1` for groups, and `\n` and `\t` for a newline and a tab.
 - New Find menu: Find (Ctrl+F), Find Next (F3), Find Previous (Shift+F3), Find All (Alt+F3), Replace (Ctrl+H), Replace Next (Ctrl+Shift+H), Use Selection for Find (Ctrl+E), Find in Selection and Go to Line (Ctrl+G).
