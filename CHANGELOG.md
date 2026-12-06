@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Drag files from Explorer (or Finder, or a file manager) onto the window to open them in tabs. The window shows "Drop to open" while files are over it; a file already open is shown instead of opened twice, and folders are left out.
+
 ## 0.3.0
 
 - Tabs: one window holds every open document, each in a tab with its own undo history, find panel and Markdown preview. New Tab (Ctrl+N), the + button, Close Tab (Ctrl+W), Close All Tabs (Ctrl+Shift+W), Save All (Ctrl+Alt+S), Next and Previous Tab (Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PageDown, Ctrl+PageUp). A dot marks a tab with unsaved changes; a middle click closes a tab, and its right-click menu has Close Others, Close Tabs to the Right, Close All, Copy Full Path, Copy File Name and Show in Folder.

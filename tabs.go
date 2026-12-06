@@ -153,12 +153,23 @@ func (w *workspace) openRead(path string, f file, st stamp, err error) {
 
 // open opens files in tabs, reading them on a goroutine.
 func (w *workspace) open(paths []string) {
+	if w.win == nil {
+		w.openNow(paths)
+		return
+	}
 	go func() {
 		for _, p := range paths {
 			f, st, err := loadFile(p, "")
 			w.later(func() { w.openRead(p, f, st, err) })
 		}
 	}()
+}
+
+// openDropped opens the files dropped on the window; folders it leaves.
+func (w *workspace) openDropped(paths []string) {
+	if files := fileArgs(paths, ""); len(files) > 0 {
+		w.open(files)
+	}
 }
 
 // openNow opens files in tabs before the window shows.
@@ -557,12 +568,22 @@ func (w *workspace) view(c *ui.Context) {
 		syncMenus(n)
 		w.touch()
 	}
-	ui.Column(c).Fill().Children(func() {
+	// Files dropped anywhere on the window, from Explorer, Finder or a file
+	// manager, open in tabs.
+	root := ui.Column(c).Fill()
+	if files := root.DroppedFiles(); files != nil {
+		act(func() { w.openDropped(files) })
+	}
+	over := root.FileDragOver()
+	root.Children(func() {
 		c.OnShortcut(ui.Ctrl, ui.KeyTab, func() { w.cycle(1) })
 		c.OnShortcut(ui.Ctrl|ui.Shift, ui.KeyTab, func() { w.cycle(-1) })
 		w.tabBar(c, act)
 		if n != nil {
-			ui.Column(c.Key("doc-"+n.id)).Grow(1).FillWidth().Children(func() { n.view(c) })
+			ui.Column(c.Key("doc-" + n.id)).Grow(1).FillWidth().Children(func() { n.view(c) })
+		}
+		if over {
+			dropHint(c)
 		}
 	})
 	w.syncWindow(n)
@@ -572,6 +593,17 @@ func (w *workspace) view(c *ui.Context) {
 	if len(actions) > 0 {
 		c.Invalidate()
 	}
+}
+
+// dropHint covers the window while files are dragged over it, to tell
+// that dropping them opens them.
+func dropHint(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c.Key("drop-hint")).Absolute().Top(0).Right(0).Bottom(0).Left(0).Center().
+		Background(t.Accent.Alpha(0.08)).Border(2, t.Accent).Children(func() {
+		ui.Text(c, "Drop to open").FontSize(t.FontSize+2).TextColor(t.AccentText).
+			Background(t.Accent).Padding(t.Space(1.5), t.Space(3)).Radius(t.Radius)
+	})
 }
 
 // tabBar builds the row of tabs and the button that adds one.
@@ -653,8 +685,8 @@ func (w *workspace) tab(c *ui.Context, tabs ui.TabsParts, i int, n *note, act fu
 	})
 	tab.Children(func() {
 		ui.Text(c, n.title()).SingleLine().MaxWidth(t.Space(50))
-		closeButton := ui.ButtonBase(c.Key("close")).Size(t.Space(5), t.Space(5)).Center().Radius(t.Radius-2).
-			Label("Close "+n.title()).Tooltip("Close (Ctrl+W)").KeepFocus()
+		closeButton := ui.ButtonBase(c.Key("close")).Size(t.Space(5), t.Space(5)).Center().Radius(t.Radius - 2).
+			Label("Close " + n.title()).Tooltip("Close (Ctrl+W)").KeepFocus()
 		if closeButton.Hovered() {
 			closeButton.Background(t.Border)
 		}

@@ -253,3 +253,50 @@ func TestFileArgs(t *testing.T) {
 		t.Fatalf("fileArgs = %q", got)
 	}
 }
+
+// Files dropped on the window open in tabs, the empty untitled tab giving
+// its place to the first; a folder dropped with them is left. While they
+// are dragged over it, the window says it would open them.
+func TestDropFiles(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.txt"), filepath.Join(dir, "b.md")
+	for _, p := range []string{a, b} {
+		if err := os.WriteFile(p, []byte("text of "+filepath.Base(p)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := &workspace{}
+	w.newTab()
+	tt := ui.NewTester(w.view, 900, 400)
+	tt.Frame()
+	if !tt.DragFiles(450, 250) {
+		t.Fatal("the window does not take files dragged over the editor")
+	}
+	tt.Frame()
+	if !tt.HasText("Drop to open") {
+		t.Fatalf("no hint while files are dragged over: %q", tt.Texts())
+	}
+	tt.DragFilesOut()
+	tt.Frame()
+	if tt.HasText("Drop to open") {
+		t.Fatal("the hint stays once the files are dragged out")
+	}
+	if !tt.DropFiles(450, 250, a, dir, b) {
+		t.Fatal("the window did not take the dropped files")
+	}
+	tt.Frame()
+	tt.Frame()
+	if len(w.notes) != 2 || w.notes[0].path != a || w.notes[1].path != b || w.active() != w.notes[1] {
+		t.Fatalf("after the drop: %d tabs, %q", len(w.notes), tt.Texts())
+	}
+	if tt.HasText("Drop to open") || !tt.HasText("a.txt") || !tt.HasText("b.md") {
+		t.Fatalf("after the drop the window shows %q", tt.Texts())
+	}
+	// A file open already is shown, not opened again.
+	tt.DropFiles(100, 200, a)
+	tt.Frame()
+	tt.Frame()
+	if len(w.notes) != 2 || w.active() != w.notes[0] {
+		t.Fatalf("dropping an open file: %d tabs, tab %d", len(w.notes), w.cur)
+	}
+}
