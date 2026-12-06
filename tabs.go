@@ -37,6 +37,7 @@ type workspace struct {
 	seq     uint64   // counts session snapshots
 	discard bool     // quit without keeping unsaved changes
 
+	wrap       *bool   // View > Word Wrap for every tab; nil: Markdown only
 	fontSize   float32 // the size of the text the zoom gives; 0: the default
 	zoomScroll float32 // a precise scroll with Ctrl held, short of a step
 }

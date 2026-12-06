@@ -44,8 +44,8 @@ func (n *note) setText(text string) {
 	n.rev++
 }
 
-// syncPath follows the document's path: its highlighting, soft wrap for
-// Markdown, and the folder the preview loads images from.
+// syncPath follows the document's path: its highlighting, and the folder
+// the preview loads images from.
 func (n *note) syncPath() {
 	path := n.path
 	if path == n.shown && n.code.Buffer.Language() == languageFor(path) {
@@ -53,7 +53,6 @@ func (n *note) syncPath() {
 	}
 	n.shown = path
 	n.code.Buffer.SetLanguage(languageFor(path))
-	n.code.SoftWrap = isMarkdown(path)
 	n.md.LoadImage = nil
 	if path != "" {
 		n.md.LoadImage = markdown.FileImages(filepath.Dir(path))
@@ -78,6 +77,7 @@ func (n *note) syncText() bool {
 // editorPane builds the editor, which fills the room it is given.
 func (n *note) editorPane(c *ui.Context) {
 	n.syncZoom(c)
+	n.code.SoftWrap = n.ws.wraps(n)
 	editor.View(c.Key("editor"), n.code).Grow(1).FillWidth().AutoFocus()
 	if n.syncText() {
 		c.Invalidate() // the tab and the title show the change

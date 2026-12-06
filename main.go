@@ -86,7 +86,7 @@ func themeItem(label string, s mygo.ThemeSource, current mygo.ThemeSource) *mygo
 func noteOf(*mygo.Window) *note { return ws.active() }
 
 // syncMenus checks the encoding and line ending of n in File > Encoding and
-// File > Line Endings, and whether its preview shows.
+// File > Line Endings, and whether its preview shows and its lines wrap.
 func syncMenus(n *note) {
 	if menu == nil || n == nil {
 		return
@@ -99,6 +99,9 @@ func syncMenus(n *note) {
 	}
 	if it := menu.ItemByID("md-preview"); it != nil {
 		it.SetChecked(n.preview)
+	}
+	if it := menu.ItemByID("word-wrap"); it != nil {
+		it.SetChecked(n.ws.wraps(n))
 	}
 }
 
@@ -245,6 +248,12 @@ func main() {
 				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
 					if n := noteOf(win); n != nil {
 						n.togglePreview()
+					}
+				}},
+			{ID: "word-wrap", Label: "Word Wrap", Type: mygo.MenuItemCheckbox, Accelerator: "Alt+Z",
+				Click: func(*mygo.MenuItem, *mygo.Window) {
+					if ws != nil {
+						ws.toggleWrap()
 					}
 				}},
 			mygo.Separator(),
