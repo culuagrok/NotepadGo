@@ -48,10 +48,22 @@ type sessionTab struct {
 	Preview bool  `json:"preview,omitempty"`
 }
 
+// sessionWindow is a window as the session keeps it: its tabs, the one it
+// shows, and where it was.
+type sessionWindow struct {
+	Active int          `json:"active"`
+	Tabs   []sessionTab `json:"tabs"`
+	// Bounds is where the window was; the first window's own place is
+	// kept by the system (WindowOptions.StateKey).
+	Bounds *mygo.Rectangle `json:"bounds,omitempty"`
+}
+
 type sessionData struct {
-	Version int          `json:"version"`
-	Active  int          `json:"active"`
-	Tabs    []sessionTab `json:"tabs"`
+	Version int             `json:"version"`
+	Windows []sessionWindow `json:"windows,omitempty"`
+	// Active and Tabs are the one window of version 1.
+	Active int          `json:"active,omitempty"`
+	Tabs   []sessionTab `json:"tabs,omitempty"`
 	// FontSize is the size of the text the zoom gives; 0 is the default.
 	FontSize float32 `json:"fontSize,omitempty"`
 	// WordWrap is View > Word Wrap, absent until it is first toggled.
@@ -178,119 +190,185 @@ func writeAtomic(path string, b []byte) error {
 	return err
 }
 
-// ---- The workspace's session ----
+// ---- The session of the windows ----
 
 // touch tells that the session changed: it is written a moment later.
-// Before the window shows, nothing is: its first build touches it.
+// Before a window shows, nothing is: its first build touches it.
 func (w *workspace) touch() {
-	if w == nil || w.session == nil || w.win == nil || w.queued {
-		return
+	if w != nil {
+		w.group().touch()
 	}
-	w.queued = true
-	time.AfterFunc(sessionDelay, func() { mygo.RunOnMain(w.saveSession) })
 }
 
-// snapshot is the session as the tabs are now.
-func (w *workspace) snapshot() (sessionData, map[string]backup) {
-	d := sessionData{Version: 1, FontSize: w.fontSize, WordWrap: w.wrap}
+func (g *group) touch() {
+	if g.session == nil || g.queued || !slices.ContainsFunc(g.windows, func(w *workspace) bool { return w.win != nil }) {
+		return
+	}
+	g.queued = true
+	time.AfterFunc(sessionDelay, func() { mygo.RunOnMain(g.saveSession) })
+}
+
+// snapshot is the session as the windows are now.
+func (g *group) snapshot() (sessionData, map[string]backup) {
+	d := sessionData{Version: 2, FontSize: g.fontSize, WordWrap: g.wrap}
 	texts := map[string]backup{}
-	for i, n := range w.notes {
-		if n.path == "" && n.text == "" {
-			continue // an empty untitled tab has nothing to keep
+	for _, w := range g.windows {
+		var sw sessionWindow
+		for i, n := range w.notes {
+			if n.path == "" && n.text == "" {
+				continue // an empty untitled tab has nothing to keep
+			}
+			if i == w.cur {
+				sw.Active = len(sw.Tabs)
+			}
+			sw.Tabs = append(sw.Tabs, sessionTab{
+				ID: n.id, Path: n.path, Name: n.name,
+				Encoding: n.encoding, EOL: n.lineEnding, SavedEncoding: n.saved.Encoding,
+				Edited: n.edited, Stamp: n.stamp, Preview: n.preview,
+			})
+			if n.edited {
+				texts[n.id] = backup{n.rev, n.text}
+			}
 		}
-		if i == w.cur {
-			d.Active = len(d.Tabs)
+		if len(sw.Tabs) == 0 {
+			continue
 		}
-		d.Tabs = append(d.Tabs, sessionTab{
-			ID: n.id, Path: n.path, Name: n.name,
-			Encoding: n.encoding, EOL: n.lineEnding, SavedEncoding: n.saved.Encoding,
-			Edited: n.edited, Stamp: n.stamp, Preview: n.preview,
-		})
-		if n.edited {
-			texts[n.id] = backup{n.rev, n.text}
+		if w.win != nil {
+			b := w.win.Bounds()
+			sw.Bounds = &b
 		}
+		d.Windows = append(d.Windows, sw)
 	}
 	return d, texts
 }
 
 // saveSession writes the session on a goroutine.
-func (w *workspace) saveSession() {
-	w.queued = false
-	if w.session == nil {
+func (g *group) saveSession() {
+	g.queued = false
+	if g.session == nil {
 		return
 	}
-	d, texts := w.snapshot()
-	w.seq++
-	seq := w.seq
+	d, texts := g.snapshot()
+	g.seq++
+	seq := g.seq
 	go func() {
-		if err := w.session.store(seq, d, texts); err != nil {
+		if err := g.session.store(seq, d, texts); err != nil {
 			log.Println("session:", err)
 		}
 	}()
 }
 
 // saveSessionNow writes the session before the app quits.
-func (w *workspace) saveSessionNow() error {
-	if w.session == nil {
+func (w *workspace) saveSessionNow() error { return w.group().saveSessionNow() }
+
+func (g *group) saveSessionNow() error {
+	if g.session == nil {
 		return errors.New("NotepadGo has no folder to keep its tabs in")
 	}
-	d, texts := w.snapshot()
-	w.seq++
-	err := w.session.store(w.seq, d, texts)
+	d, texts := g.snapshot()
+	g.seq++
+	err := g.session.store(g.seq, d, texts)
 	if err != nil {
 		log.Println("session:", err)
 	}
 	return err
 }
 
-// closing decides whether the window may close, which quits: the session
-// keeps the tabs, and when it can't keep their unsaved changes, the user
-// is asked first.
-func (w *workspace) closing(e *mygo.CloseEvent) {
-	err := w.saveSessionNow()
-	if err == nil || w.discard || !slices.ContainsFunc(w.notes, func(n *note) bool { return n.edited }) {
+// keep lets the last window close, which quits, once the session keeps
+// its tabs; when it can't keep their unsaved changes, the user is asked
+// first.
+func (g *group) keep(e *mygo.CloseEvent, w *workspace) {
+	err := g.saveSessionNow()
+	if err == nil || g.discard || !g.anyEdited() {
 		return
 	}
 	e.PreventDefault()
 	go func() {
-		r, derr := mygo.Dialog.Message(mygo.MessageOptions{
-			Parent: w.win, Type: mygo.MessageWarning, Buttons: []string{"Quit Anyway", "Cancel"}, CancelButton: 1,
-			Message: "Your unsaved changes could not be kept for the next launch.",
-			Detail:  err.Error() + "\n\nSave them before quitting, or quit and lose them.",
-		})
-		if derr == nil && r.Button == 0 {
+		if g.askQuitAnyway(w.win, err) {
 			w.later(func() {
-				w.discard = true
+				g.discard = true
 				w.win.Close()
 			})
 		}
 	}()
 }
 
-// restore opens the tabs of the session again.
-func (w *workspace) restore() {
-	if w.session == nil {
+// beforeQuit keeps the tabs of every window as the app quits; when the
+// session can't keep their unsaved changes, the user is asked first.
+func (g *group) beforeQuit(e *mygo.QuitEvent) {
+	err := g.saveSessionNow()
+	if err == nil || g.discard || e.SessionEnding || !g.anyEdited() {
+		g.quitting = true
 		return
 	}
-	d, err := w.session.load()
+	e.PreventDefault()
+	var parent *mygo.Window
+	if w := g.target(); w != nil {
+		parent = w.win
+	}
+	go func() {
+		if g.askQuitAnyway(parent, err) {
+			mygo.RunOnMain(func() {
+				g.discard = true
+				mygo.App.Quit()
+			})
+		}
+	}()
+}
+
+// askQuitAnyway asks whether to quit though the session could not keep
+// the unsaved changes, for err. It runs on a goroutine.
+func (g *group) askQuitAnyway(parent *mygo.Window, err error) bool {
+	r, derr := mygo.Dialog.Message(mygo.MessageOptions{
+		Parent: parent, Type: mygo.MessageWarning, Buttons: []string{"Quit Anyway", "Cancel"}, CancelButton: 1,
+		Message: "Your unsaved changes could not be kept for the next launch.",
+		Detail:  err.Error() + "\n\nSave them before quitting, or quit and lose them.",
+	})
+	return derr == nil && r.Button == 0
+}
+
+// restore opens the windows of the session again: the first in w, the
+// others in workspaces of its group, whose windows are made after.
+func (w *workspace) restore() {
+	g := w.group()
+	if g.session == nil {
+		return
+	}
+	d, err := g.session.load()
 	if err != nil {
 		log.Println("session:", err)
 		return
 	}
 	if d.FontSize != 0 {
-		w.fontSize = min(max(d.FontSize, minTextSize), maxTextSize)
+		g.fontSize = min(max(d.FontSize, minTextSize), maxTextSize)
 	}
-	w.wrap = d.WordWrap
-	for i, t := range d.Tabs {
-		if t.Path != "" && w.openNote(t.Path) != nil {
-			continue
+	g.wrap = d.WordWrap
+	windows := d.Windows
+	if len(windows) == 0 && len(d.Tabs) > 0 {
+		windows = []sessionWindow{{Active: d.Active, Tabs: d.Tabs}} // version 1
+	}
+	for i, sw := range windows {
+		dst := w
+		if i > 0 {
+			dst = g.newWorkspace()
+			dst.bounds = sw.Bounds
 		}
-		if n := w.restoreTab(t); n != nil {
-			n.ws = w
-			w.notes = append(w.notes, n)
-			if i == d.Active {
-				w.cur = len(w.notes) - 1
+		for j, t := range sw.Tabs {
+			if t.Path != "" {
+				if _, n := g.find(t.Path); n != nil {
+					continue
+				}
 			}
+			if n := dst.restoreTab(t); n != nil {
+				n.ws = dst
+				dst.notes = append(dst.notes, n)
+				if j == sw.Active {
+					dst.cur = len(dst.notes) - 1
+				}
+			}
+		}
+		if dst != w && len(dst.notes) == 0 {
+			g.windows = slices.DeleteFunc(g.windows, func(o *workspace) bool { return o == dst })
 		}
 	}
 }
@@ -302,9 +380,10 @@ func (w *workspace) restoreTab(t sessionTab) *note {
 	if t.ID == "" {
 		return nil
 	}
+	s := w.group().session
 	text, hasText := "", false
 	if t.Edited {
-		if b, err := os.ReadFile(w.session.backupPath(t.ID)); err == nil {
+		if b, err := os.ReadFile(s.backupPath(t.ID)); err == nil {
 			text, hasText = string(b), true
 		}
 	}
@@ -315,7 +394,7 @@ func (w *workspace) restoreTab(t sessionTab) *note {
 		}
 		n = newNote("", untitledFile(), stamp{})
 		n.name = t.Name
-		if n.name == "" || slices.ContainsFunc(w.notes, func(o *note) bool { return o.path == "" && o.name == t.Name }) {
+		if n.name == "" || w.group().untitledTaken(t.Name) {
 			n.name = w.untitledName()
 		}
 	} else {
@@ -337,7 +416,7 @@ func (w *workspace) restoreTab(t sessionTab) *note {
 	if hasText {
 		n.setText(text)
 		n.encoding, n.lineEnding = encodingByID(t.Encoding).ID, lineEndingByID(t.EOL).ID
-		w.session.wrote(n.id, n.rev)
+		s.wrote(n.id, n.rev)
 	}
 	n.updateEdited()
 	return n

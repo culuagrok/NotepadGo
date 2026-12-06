@@ -1,0 +1,303 @@
+package main
+
+import (
+	"slices"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+// A tab can leave its window, as in browsers: dragged out and let go
+// past the window's edge, it opens in a window of its own there, or joins
+// the window of NotepadGo it was let go over. Dropped on another tab of
+// its window, it takes that tab's place. The windows share the session,
+// the zoom and word wrap, which their group holds.
+
+// group is the app's windows and what they share. Main thread only.
+type group struct {
+	windows []*workspace
+	focused *workspace // the window last focused, where files open
+
+	session  *session // nil: nothing is kept
+	queued   bool     // a session snapshot is due
+	seq      uint64   // counts session snapshots
+	quitting bool     // the app quits: its windows close, keeping their tabs
+	discard  bool     // quit without keeping unsaved changes
+
+	wrap       *bool   // View > Word Wrap for every tab; nil: Markdown only
+	fontSize   float32 // the size of the text the zoom gives; 0: the default
+	zoomScroll float32 // a precise scroll with Ctrl held, short of a step
+
+	// show makes the window of w, at pos when not nil, width by height
+	// when not zero. Nil in tests, which make no windows.
+	show func(w *workspace, pos *mygo.Point, width, height int)
+}
+
+// notepad is the group of the app's windows. Main thread only.
+var notepad *group
+
+func newGroup(s *session) *group { return &group{session: s} }
+
+// newWorkspace adds a workspace to g, without its window yet.
+func (g *group) newWorkspace() *workspace {
+	w := &workspace{g: g}
+	g.windows = append(g.windows, w)
+	if g.focused == nil {
+		g.focused = w
+	}
+	return w
+}
+
+// group returns the group of w. A workspace made on its own, as in
+// tests, is alone in one.
+func (w *workspace) group() *group {
+	if w.g == nil {
+		w.g = &group{windows: []*workspace{w}, focused: w}
+	}
+	return w.g
+}
+
+// target returns the window that files open in: the one last focused.
+func (g *group) target() *workspace {
+	if g.focused != nil && slices.Contains(g.windows, g.focused) {
+		return g.focused
+	}
+	if len(g.windows) > 0 {
+		return g.windows[0]
+	}
+	return nil
+}
+
+// workspaceOf returns the workspace of win, which a menu item acts on, or
+// else the window last focused.
+func workspaceOf(win *mygo.Window) *workspace {
+	if notepad == nil {
+		return nil
+	}
+	for _, w := range notepad.windows {
+		if win != nil && w.win == win {
+			return w
+		}
+	}
+	return notepad.target()
+}
+
+// find returns the window and the note of the file at path, if a tab has
+// it.
+func (g *group) find(path string) (*workspace, *note) {
+	for _, w := range g.windows {
+		if n := w.openNote(path); n != nil {
+			return w, n
+		}
+	}
+	return nil, nil
+}
+
+// redraw builds every window again.
+func (g *group) redraw() {
+	for _, w := range g.windows {
+		w.redraw()
+	}
+}
+
+// anyEdited reports whether a tab has unsaved changes.
+func (g *group) anyEdited() bool {
+	return slices.ContainsFunc(g.windows, func(w *workspace) bool {
+		return slices.ContainsFunc(w.notes, func(n *note) bool { return n.edited })
+	})
+}
+
+// moveTab puts the tab of n, of w, at index i.
+func (w *workspace) moveTab(n *note, i int) {
+	j := w.indexOf(n)
+	if j < 0 || i < 0 || i >= len(w.notes) || i == j {
+		return
+	}
+	w.notes = slices.Insert(slices.Delete(w.notes, j, j+1), i, n)
+	w.choose(n)
+}
+
+// detach takes the tab of n out of w, asking nothing, as it goes to
+// another window. A window left without tabs closes.
+func (w *workspace) detach(n *note) {
+	i := w.indexOf(n)
+	if i < 0 {
+		return
+	}
+	w.notes = slices.Delete(w.notes, i, i+1)
+	if i < w.cur || w.cur >= len(w.notes) {
+		w.cur = max(0, w.cur-1)
+	}
+	w.reveal = true
+	if len(w.notes) == 0 {
+		w.dispose()
+		return
+	}
+	w.redraw()
+}
+
+// dispose takes w out of its group and closes its window.
+func (w *workspace) dispose() {
+	g := w.group()
+	g.windows = slices.DeleteFunc(g.windows, func(o *workspace) bool { return o == w })
+	if g.focused == w {
+		g.focused = nil
+	}
+	w.closed = true
+	if w.win != nil {
+		w.win.Close()
+	}
+	g.touch()
+}
+
+// moveTo moves the tab of n to the window of dst, which comes to the
+// front.
+func (w *workspace) moveTo(n *note, dst *workspace) {
+	if dst == w || w.indexOf(n) < 0 {
+		return
+	}
+	w.detach(n)
+	dst.add(n, true)
+	dst.group().focused = dst
+	if dst.win != nil {
+		dst.win.Show()
+		dst.win.Focus()
+	}
+}
+
+// tearPointer is where the pointer is, about, in a window a tab was torn
+// out into: over the start of its title bar.
+var tearPointer = mygo.Point{X: 80, Y: 16}
+
+// dragMissed follows a tab let go over nothing that takes it, at at in
+// the window's coordinates: past the window's edge, it tears out.
+func (w *workspace) dragMissed(n *note, at ui.Point) {
+	if at.X >= 0 && at.Y >= 0 && at.X <= w.size.W && at.Y <= w.size.H {
+		return // within the window
+	}
+	pt := mygo.Point{X: int(at.X), Y: int(at.Y)}
+	if w.win != nil {
+		cb := w.win.ContentBounds()
+		pt.X += cb.X
+		pt.Y += cb.Y
+	}
+	w.tearOut(n, pt)
+}
+
+// tearOut moves the tab of n to the window at pt, in screen
+// coordinates, or else to a new window there. The only tab of its window
+// takes the window there instead.
+func (w *workspace) tearOut(n *note, pt mygo.Point) {
+	g := w.group()
+	if dst := g.windowAt(pt, w); dst != nil {
+		w.moveTo(n, dst)
+		return
+	}
+	if len(w.notes) == 1 {
+		if w.win != nil {
+			w.win.SetPosition(pt.X-tearPointer.X, pt.Y-tearPointer.Y)
+		}
+		return
+	}
+	w.newWindowWith(n, &mygo.Point{X: pt.X - tearPointer.X, Y: pt.Y - tearPointer.Y})
+}
+
+// newWindowWith moves the tab of n to a new window, at pos, as large as
+// the window of w.
+func (w *workspace) newWindowWith(n *note, pos *mygo.Point) *workspace {
+	g := w.group()
+	width, height := 0, 0
+	if w.win != nil {
+		width, height = w.win.Size()
+	}
+	nw := g.newWorkspace()
+	w.detach(n)
+	nw.add(n, false)
+	g.focused = nw
+	if g.show != nil {
+		g.show(nw, pos, width, height)
+	}
+	g.touch()
+	return nw
+}
+
+// moveToNewWindow moves the tab of n to a new window, beside w's.
+func (w *workspace) moveToNewWindow(n *note) {
+	if len(w.notes) > 1 {
+		w.newWindowWith(n, w.cascade())
+	}
+}
+
+// newWindow opens a window with an untitled document, beside w's.
+func (w *workspace) newWindow() {
+	g := w.group()
+	width, height := 0, 0
+	if w.win != nil {
+		width, height = w.win.Size()
+	}
+	nw := g.newWorkspace()
+	nw.newTab()
+	g.focused = nw
+	if g.show != nil {
+		g.show(nw, w.cascade(), width, height)
+	}
+}
+
+// cascade is where a window opened from w's goes: a little below and to
+// the right of it.
+func (w *workspace) cascade() *mygo.Point {
+	if w.win == nil {
+		return nil
+	}
+	x, y := w.win.Position()
+	return &mygo.Point{X: x + 32, Y: y + 32}
+}
+
+// windowAt returns the window of g, other than except, at pt in screen
+// coordinates.
+func (g *group) windowAt(pt mygo.Point, except *workspace) *workspace {
+	for _, o := range g.windows {
+		if o == except || o.win == nil || !o.win.IsVisible() || o.win.IsMinimized() {
+			continue
+		}
+		b := o.win.Bounds()
+		if pt.X >= b.X && pt.X < b.X+b.Width && pt.Y >= b.Y && pt.Y < b.Y+b.Height {
+			return o
+		}
+	}
+	return nil
+}
+
+// closing decides whether the window may close. Quitting, or closing the
+// last window, which quits, keeps the tabs for the next launch; closing
+// one of several windows closes its tabs, asking first to save what they
+// hold unsaved, as closing them one by one does.
+func (w *workspace) closing(e *mygo.CloseEvent) {
+	g := w.group()
+	switch {
+	case w.closed || g.quitting:
+	case len(g.windows) > 1:
+		e.PreventDefault()
+		w.closeWindow()
+	default:
+		g.keep(e, w)
+	}
+}
+
+// closeWindow closes the tabs of w, one after the other, then its window,
+// unless one is canceled.
+func (w *workspace) closeWindow() {
+	var next func(rest []*note)
+	next = func(rest []*note) {
+		if len(rest) == 0 {
+			w.dispose()
+			return
+		}
+		w.closeTab(rest[0], func(closed bool) {
+			if closed {
+				next(rest[1:])
+			}
+		})
+	}
+	next(slices.Clone(w.notes))
+}

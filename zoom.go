@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 )
 
-// Zoom makes the text of every tab larger or smaller, as Notepad++'s
+// Zoom makes the text of every tab, in every window, larger or smaller, as Notepad++'s
 // does: Ctrl and the mouse wheel anywhere in the window, a touchpad's
 // pinch, and View > Zoom In (Ctrl+=), Zoom Out (Ctrl+-) and Restore
 // Default Zoom (Ctrl+0). The Markdown preview follows it, the status bar
@@ -24,10 +24,10 @@ const (
 
 // textSize is the size of the editor's text, as the zoom makes it.
 func (w *workspace) textSize() float32 {
-	if w == nil || w.fontSize == 0 {
+	if w == nil || w.group().fontSize == 0 {
 		return defaultTextSize
 	}
-	return w.fontSize
+	return w.group().fontSize
 }
 
 // zoomPercent is the zoom as the status bar shows it.
@@ -41,12 +41,13 @@ func (w *workspace) setTextSize(size float32) {
 	if size == w.textSize() {
 		return
 	}
-	w.fontSize = size
+	g := w.group()
+	g.fontSize = size
 	if size == defaultTextSize {
-		w.fontSize = 0
+		g.fontSize = 0
 	}
-	w.touch()
-	w.redraw()
+	g.touch()
+	g.redraw()
 }
 
 // zoom makes the text steps DIPs larger, or smaller for negative steps.
@@ -63,9 +64,10 @@ func (w *workspace) resetZoom() { w.setTextSize(defaultTextSize) }
 // (State.OnInput), and the window what comes elsewhere, as over the
 // preview.
 func (w *workspace) zoomInput(ev ui.InputEvent) bool {
+	g := w.group()
 	switch {
 	case ev.Kind == ui.InputZoom:
-		w.zoomScroll = 0
+		g.zoomScroll = 0
 		w.setTextSize(w.textSize() * ev.Scale)
 		return true
 	case ev.Kind == ui.InputScroll && ev.Mods&ui.Ctrl != 0 && ev.DY != 0:
@@ -78,11 +80,11 @@ func (w *workspace) zoomInput(ev ui.InputEvent) bool {
 			}
 			return true
 		}
-		w.zoomScroll += ev.DY
-		for ; w.zoomScroll <= -zoomScrollStep; w.zoomScroll += zoomScrollStep {
+		g.zoomScroll += ev.DY
+		for ; g.zoomScroll <= -zoomScrollStep; g.zoomScroll += zoomScrollStep {
 			w.zoomIn()
 		}
-		for ; w.zoomScroll >= zoomScrollStep; w.zoomScroll -= zoomScrollStep {
+		for ; g.zoomScroll >= zoomScrollStep; g.zoomScroll -= zoomScrollStep {
 			w.zoomOut()
 		}
 		return true
@@ -98,7 +100,7 @@ func (n *note) syncZoom(c *ui.Context) {
 		n.code.OnInput = w.zoomInput
 	}
 	var th *markdown.Theme
-	if w != nil && w.fontSize != 0 {
+	if w != nil && w.group().fontSize != 0 {
 		base := c.Theme().FontSize
 		if base == 0 {
 			base = 14 // as markdown.DefaultTheme

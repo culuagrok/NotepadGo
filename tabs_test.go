@@ -146,7 +146,7 @@ func TestRemoveAndReplace(t *testing.T) {
 func TestSession(t *testing.T) {
 	dir := t.TempDir()
 	sdir := filepath.Join(dir, "Session")
-	w := &workspace{session: newSession(sdir)}
+	w := newGroup(newSession(sdir)).newWorkspace()
 	saved := testNote(t, filepath.Join(dir, "saved.txt"), "on disk\n")
 	changed := testNote(t, filepath.Join(dir, "changed.txt"), "original\n")
 	changed.setText("my edit\n")
@@ -169,7 +169,7 @@ func TestSession(t *testing.T) {
 	if err := os.WriteFile(changed.path, []byte("theirs\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r := &workspace{session: newSession(sdir)}
+	r := newGroup(newSession(sdir)).newWorkspace()
 	r.restore()
 	if len(r.notes) != 3 {
 		t.Fatalf("restored %d tabs, want 3 (the empty untitled one is dropped)", len(r.notes))
@@ -192,21 +192,21 @@ func TestSession(t *testing.T) {
 	}
 
 	// Saving and closing tabs removes their backups.
-	if _, err := os.Stat(r.session.backupPath(c.id)); err != nil {
+	if _, err := os.Stat(r.group().session.backupPath(c.id)); err != nil {
 		t.Fatal(err)
 	}
 	r.remove(c)
 	b.saved, b.stamp = b.content(), stamp{}
 	b.updateEdited()
 	r.saveSessionNow()
-	entries, err := os.ReadDir(r.session.backupDir())
+	entries, err := os.ReadDir(r.group().session.backupDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(entries) != 0 {
 		t.Errorf("backups left: %v", entries)
 	}
-	again := &workspace{session: newSession(sdir)}
+	again := newGroup(newSession(sdir)).newWorkspace()
 	again.restore()
 	if len(again.notes) != 2 || again.notes[1].edited {
 		t.Errorf("after saving and closing: %d tabs", len(again.notes))

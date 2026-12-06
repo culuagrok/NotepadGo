@@ -15,8 +15,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// workspace is the window and its tabs, one per open document, as
-// Notepad++ shows them. Its fields and methods belong to the main thread;
+// workspace is a window and its tabs, one per open document, as
+// Notepad++ shows them; the app's windows are a group (windows.go). Its fields and methods belong to the main thread;
 // dialogs and file I/O run on goroutines, which hand their results back
 // with later.
 type workspace struct {
@@ -32,18 +32,11 @@ type workspace struct {
 	edited bool
 	file   string
 
-	session *session // nil: nothing is kept
-	queued  bool     // a session snapshot is due
-	seq     uint64   // counts session snapshots
-	discard bool     // quit without keeping unsaved changes
-
-	wrap       *bool   // View > Word Wrap for every tab; nil: Markdown only
-	fontSize   float32 // the size of the text the zoom gives; 0: the default
-	zoomScroll float32 // a precise scroll with Ctrl held, short of a step
+	g      *group          // the app's windows; see group()
+	closed bool            // its window closes, its tabs gone
+	bounds *mygo.Rectangle // where the session had its window
+	size   ui.Rect         // the window's content, as last built
 }
-
-// ws is the workspace of the app. Main thread only.
-var ws *workspace
 
 // active returns the note of the tab shown.
 func (w *workspace) active() *note {
@@ -104,14 +97,21 @@ func (w *workspace) cycle(d int) {
 	}
 }
 
-// untitledName returns the first name "Untitled N" no tab has.
+// untitledName returns the first name "Untitled N" no tab of any window
+// has.
 func (w *workspace) untitledName() string {
 	for k := 1; ; k++ {
-		name := fmt.Sprintf("Untitled %d", k)
-		if !slices.ContainsFunc(w.notes, func(n *note) bool { return n.path == "" && n.name == name }) {
+		if name := fmt.Sprintf("Untitled %d", k); !w.group().untitledTaken(name) {
 			return name
 		}
 	}
+}
+
+// untitledTaken reports whether an untitled tab of a window has name.
+func (g *group) untitledTaken(name string) bool {
+	return slices.ContainsFunc(g.windows, func(w *workspace) bool {
+		return slices.ContainsFunc(w.notes, func(n *note) bool { return n.path == "" && n.name == name })
+	})
 }
 
 // newTab opens a tab with a new, untitled document.
@@ -141,10 +141,14 @@ func (w *workspace) openNote(path string) *note {
 }
 
 // openRead shows the file read from path in a tab, or the tab that has it
-// already, or tells why it could not be read.
+// already, in whichever window, or tells why it could not be read.
 func (w *workspace) openRead(path string, f file, st stamp, err error) {
-	if n := w.openNote(path); n != nil {
-		w.choose(n)
+	if o, n := w.group().find(path); n != nil {
+		o.choose(n)
+		if o != w && o.win != nil {
+			o.win.Show()
+			o.win.Focus()
+		}
 		return
 	}
 	if err != nil {
@@ -575,6 +579,7 @@ func (w *workspace) view(c *ui.Context) {
 	// Files dropped anywhere on the window, from Explorer, Finder or a file
 	// manager, open in tabs.
 	root := ui.Column(c).Fill().HandleInput(w.zoomInput)
+	w.size = root.Bounds()
 	if files := root.DroppedFiles(); files != nil {
 		act(func() { w.openDropped(files) })
 	}
@@ -613,7 +618,12 @@ func dropHint(c *ui.Context) {
 // tabBar builds the row of tabs and the button that adds one.
 func (w *workspace) tabBar(c *ui.Context, act func(func())) {
 	t := c.Theme()
-	ui.Row(c.Key("tab-bar")).FillWidth().AlignItems(ui.Center).Background(t.Surface).Children(func() {
+	bar := ui.Row(c.Key("tab-bar")).FillWidth().AlignItems(ui.Center).Background(t.Surface)
+	// A tab dropped past the others goes last.
+	if n, ok := ui.Drop[*note](bar); ok {
+		act(func() { w.moveTab(n, len(w.notes)-1) })
+	}
+	bar.Children(func() {
 		ui.ScrollHorizontal(c.Key("tab-scroll")).Grow(1).Scrollbars(false).Children(func() {
 			tabs := ui.TabsBase(c, &w.cur, len(w.notes))
 			tabs.List.Gap(t.Space(0.5)).Padding(t.Space(1), t.Space(1), 0).Label("Open documents").Children(func() {
@@ -646,7 +656,19 @@ func (w *workspace) tab(c *ui.Context, tabs ui.TabsParts, i int, n *note, act fu
 	tab := tabs.Tab(i).Padding(t.Space(1.5), t.Space(1), t.Space(1.5), t.Space(3)).Gap(t.Space(1)).
 		AlignItems(ui.Center).Radius(t.Radius, t.Radius, 0, 0).Label(n.title()).Tooltip(tip)
 	hovered := tab.Hovered()
+	// Dragged, it goes where it is dropped: onto another tab, which it
+	// takes the place of, or out of the window.
+	tab.Drag(n)
+	over, isOver := ui.DragOver[*note](tab)
+	if v, ok := ui.Drop[*note](tab); ok && v != n {
+		act(func() { w.moveTab(v, w.indexOf(n)) })
+	}
+	if at, ok := tab.DragMissed(); ok {
+		act(func() { w.dragMissed(n, at) })
+	}
 	switch {
+	case isOver && over != n:
+		tab.Background(t.Accent.Alpha(0.18)).TextColor(t.Text)
 	case on:
 		tab.Background(t.Background).TextColor(t.Text)
 	case hovered:
@@ -675,6 +697,10 @@ func (w *workspace) tab(c *ui.Context, tabs ui.TabsParts, i int, n *note, act fu
 		}
 		if m.Item("Close All").Chosen() {
 			act(func() { w.closeTabs(slices.Clone(w.notes)) })
+		}
+		m.Separator()
+		if m.Item("Move to New Window").Disabled(len(w.notes) < 2).Chosen() {
+			act(func() { w.moveToNewWindow(n) })
 		}
 		m.Separator()
 		if m.Item("Copy Full Path").Disabled(n.path == "").Chosen() {

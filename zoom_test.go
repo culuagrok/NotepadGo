@@ -24,8 +24,8 @@ func TestZoom(t *testing.T) {
 	tt.Frame()
 	tt.Wheel(450, 200, 0, 100)
 	tt.Frame()
-	if w.fontSize != 0 {
-		t.Fatalf("the wheel alone zoomed to %v", w.fontSize)
+	if w.group().fontSize != 0 {
+		t.Fatalf("the wheel alone zoomed to %v", w.group().fontSize)
 	}
 	tt.HoldModifiers(ui.Ctrl)
 	tt.Wheel(450, 200, 0, -100) // over the editor, which can scroll
@@ -71,21 +71,21 @@ func TestZoom(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Frame()
-	if w.fontSize != 0 || tt.HasText("100%") {
-		t.Fatalf("after restoring: size %v, %q", w.fontSize, tt.Texts())
+	if w.group().fontSize != 0 || tt.HasText("100%") {
+		t.Fatalf("after restoring: size %v, %q", w.group().fontSize, tt.Texts())
 	}
 }
 
 // The session keeps the zoom.
 func TestZoomSession(t *testing.T) {
 	sdir := filepath.Join(t.TempDir(), "Session")
-	w := &workspace{session: newSession(sdir)}
+	w := newGroup(newSession(sdir)).newWorkspace()
 	w.add(testNote(t, filepath.Join(t.TempDir(), "a.txt"), "a"), false)
 	w.zoom(3)
 	if err := w.saveSessionNow(); err != nil {
 		t.Fatal(err)
 	}
-	r := &workspace{session: newSession(sdir)}
+	r := newGroup(newSession(sdir)).newWorkspace()
 	r.restore()
 	if r.textSize() != defaultTextSize+3 {
 		t.Fatalf("restored size %v", r.textSize())

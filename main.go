@@ -82,8 +82,8 @@ func themeItem(label string, s mygo.ThemeSource, current mygo.ThemeSource) *mygo
 
 // ---- Encoding menu ----
 
-// noteOf returns the note of the tab shown, which menu items act on.
-func noteOf(*mygo.Window) *note { return ws.active() }
+// noteOf returns the note of the tab win shows, which menu items act on.
+func noteOf(win *mygo.Window) *note { return workspaceOf(win).active() }
 
 // syncMenus checks the encoding and line ending of n in File > Encoding and
 // File > Line Endings, and whether its preview shows and its lines wrap.
@@ -153,20 +153,23 @@ var pending struct {
 // openFile opens a file the system asked to open: from Finder, the Dock or
 // Open Recent.
 func openFile(path string) {
-	if ws == nil || ws.win == nil {
+	w := workspaceOf(nil)
+	if w == nil || w.win == nil {
 		pending.Lock()
 		pending.paths = append(pending.paths, path)
 		pending.Unlock()
 		return
 	}
-	ws.open([]string{path})
+	w.open([]string{path})
 }
 
-// start makes the window, with the tabs of the session, then the files the
+// start makes the windows of the session, the first with the files the
 // app was started with, or else an untitled document.
 func start() {
-	w := &workspace{session: openSession()}
-	ws = w
+	g := newGroup(openSession())
+	g.show = showWindow
+	notepad = g
+	w := g.newWorkspace()
 	w.restore()
 	wd, _ := os.Getwd()
 	pending.Lock()
@@ -177,22 +180,54 @@ func start() {
 	if len(w.notes) == 0 {
 		w.newTab()
 	}
-	w.win = mygo.NewWindow(mygo.WindowOptions{Title: appName, Width: 900, Height: 640, StateKey: "note", Content: ui.View(w.view)})
+	for _, o := range slices.Clone(g.windows) {
+		showWindow(o, nil, 0, 0)
+	}
+	g.focused = w
+	mygo.App.OnSecondInstance(func(args []string, wd string) {
+		t := g.target()
+		if t == nil {
+			return
+		}
+		if paths := fileArgs(args, wd); len(paths) > 0 {
+			t.open(paths)
+		}
+		t.win.Show()
+		t.win.Focus()
+	})
+	// Quitting keeps the tabs of every window for the next launch, as
+	// Notepad++ does.
+	mygo.App.OnBeforeQuit(g.beforeQuit)
+	syncMenus(w.active())
+}
+
+// showWindow makes the window of w: at pos and width by height when
+// given, else where the session had it, else, for the first window, where
+// it was last.
+func showWindow(w *workspace, pos *mygo.Point, width, height int) {
+	opts := mygo.WindowOptions{Title: appName, Width: 900, Height: 640, Content: ui.View(w.view)}
+	switch {
+	case pos != nil:
+		opts.Position = pos
+	case w.bounds != nil:
+		b := *w.bounds
+		opts.Position = &mygo.Point{X: b.X, Y: b.Y}
+		width, height = b.Width, b.Height
+	default:
+		opts.StateKey = "note"
+	}
+	if width > 0 && height > 0 {
+		opts.Width, opts.Height = width, height
+	}
+	w.win = mygo.NewWindow(opts)
 	w.win.OnFocus(func() {
+		w.group().focused = w
 		w.checkDisk()
 		syncMenus(w.active())
 	})
-	// Closing the window, as quitting does, keeps the tabs for the next
-	// launch, as Notepad++ does.
+	// Closing the last window, as quitting does, keeps the tabs for the
+	// next launch; closing one of several closes its tabs.
 	w.win.OnClose(w.closing)
-	mygo.App.OnSecondInstance(func(args []string, wd string) {
-		if paths := fileArgs(args, wd); len(paths) > 0 {
-			w.open(paths)
-		}
-		w.win.Show()
-		w.win.Focus()
-	})
-	syncMenus(w.active())
 }
 
 func main() {
@@ -209,9 +244,9 @@ func main() {
 	setEnc, reopenEnc := encodingItems()
 	// command is a menu item acting on the workspace.
 	command := func(label, accel string, fn func(w *workspace)) *mygo.MenuItem {
-		return &mygo.MenuItem{Label: label, Accelerator: accel, Click: func(*mygo.MenuItem, *mygo.Window) {
-			if ws != nil {
-				fn(ws)
+		return &mygo.MenuItem{Label: label, Accelerator: accel, Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+			if w := workspaceOf(win); w != nil {
+				fn(w)
 			}
 		}}
 	}
@@ -219,6 +254,7 @@ func main() {
 		{Role: mygo.RoleAppMenu},
 		{Label: "File", Submenu: []*mygo.MenuItem{
 			command("New Tab", "CmdOrCtrl+N", (*workspace).newTab),
+			command("New Window", "CmdOrCtrl+Shift+N", (*workspace).newWindow),
 			command("Open…", "CmdOrCtrl+O", (*workspace).openDialog),
 			{Role: mygo.RoleOpenRecent},
 			mygo.Separator(),
@@ -251,9 +287,9 @@ func main() {
 					}
 				}},
 			{ID: "word-wrap", Label: "Word Wrap", Type: mygo.MenuItemCheckbox, Accelerator: "Alt+Z",
-				Click: func(*mygo.MenuItem, *mygo.Window) {
-					if ws != nil {
-						ws.toggleWrap()
+				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+					if w := workspaceOf(win); w != nil {
+						w.toggleWrap()
 					}
 				}},
 			mygo.Separator(),

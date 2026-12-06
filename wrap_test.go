@@ -14,7 +14,7 @@ import (
 func TestWordWrap(t *testing.T) {
 	dir := t.TempDir()
 	sdir := filepath.Join(dir, "Session")
-	w := &workspace{session: newSession(sdir)}
+	w := newGroup(newSession(sdir)).newWorkspace()
 	long := strings.Repeat("word ", 400) + "\n"
 	txt := testNote(t, filepath.Join(dir, "a.txt"), long)
 	md := testNote(t, filepath.Join(dir, "b.md"), long)
@@ -47,9 +47,9 @@ func TestWordWrap(t *testing.T) {
 	if err := w.saveSessionNow(); err != nil {
 		t.Fatal(err)
 	}
-	r := &workspace{session: newSession(sdir)}
+	r := newGroup(newSession(sdir)).newWorkspace()
 	r.restore()
-	if r.wrap == nil || *r.wrap || r.wraps(r.notes[1]) {
-		t.Fatalf("the session lost Word Wrap: %v", r.wrap)
+	if wrap := r.group().wrap; wrap == nil || *wrap || r.wraps(r.notes[1]) {
+		t.Fatalf("the session lost Word Wrap: %v", wrap)
 	}
 }

@@ -270,7 +270,7 @@ func (n *note) view(c *ui.Context) {
 		ui.Text(c, lineEndingByID(n.lineEnding).Short).FontSize(12).TextColor(t.TextMuted)
 		ui.Text(c, encodingByID(n.encoding).Label).FontSize(12).TextColor(t.TextMuted)
 		ui.Text(c, status).FontSize(12).TextColor(t.TextMuted)
-		if w != nil && w.fontSize != 0 {
+		if w != nil && w.group().fontSize != 0 {
 			zoom := ui.ButtonBase(c.Key("zoom")).Label("Restore default zoom").Tooltip("Restore default zoom (Ctrl+0)").
 				Children(func() { ui.Text(c, fmt.Sprintf("%d%%", w.zoomPercent())).FontSize(12).TextColor(t.TextMuted) })
 			if zoom.Clicked() {
