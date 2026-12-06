@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Drag files from Explorer (or Finder, or a file manager) onto the window to open them in tabs. The window shows "Drop to open" while files are over it; a file already open is shown instead of opened twice, and folders are left out.
 - Zoom, as in Notepad++: Ctrl + mouse wheel (or a touchpad's pinch) makes the text larger or smaller in every tab, the Markdown preview too. View > Zoom In (Ctrl+=), Zoom Out (Ctrl+-) and Restore Default Zoom (Ctrl+0) do the same. The status bar shows the zoom while it is not 100%, and clicking it restores it; the next launch keeps it.
