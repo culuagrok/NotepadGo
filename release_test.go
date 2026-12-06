@@ -159,10 +159,16 @@ func TestReleaseWorkflowAssets(t *testing.T) {
 		`MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}`,
 		`--draft=false`,
 		`upx --best --lzma`,
+		`CHANGELOG.md > notes.md`,
+		`--notes-file notes.md`,
+		`fetch-depth: 0`,
 	} {
 		if !strings.Contains(w, want) {
 			t.Errorf("release.yml lacks %q", want)
 		}
+	}
+	if strings.Contains(w, "--generate-notes") {
+		t.Error("release.yml makes its own notes instead of taking CHANGELOG.md's")
 	}
 	if regexp.MustCompile(`\bNotepad-|Notepad\.app`).MatchString(w) {
 		t.Error("release.yml still uses the old app name Notepad")

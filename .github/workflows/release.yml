@@ -12,20 +12,47 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the tags, to link to the changes since the last release
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # The tag must match the version in mygo.json: `mygo build -upload`
           # uploads to the release of that version.
-          want="v$(jq -r .version mygo.json)"
+          version="$(jq -r .version mygo.json)"
+          want="v$version"
           if [ "$GITHUB_REF_NAME" != "$want" ]; then
             echo "tag $GITHUB_REF_NAME does not match mygo.json version $want" >&2
             exit 1
           fi
-          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+          # The notes are the version's section of CHANGELOG.md, as the
+          # app's update window shows it, then a link to the changes since
+          # the release before.
+          awk -v v="$version" '
+            /^## / {
+              if (found) exit
+              h = $2; sub(/^\[/, "", h); sub(/\].*$/, "", h)
+              found = (h == v); next
+            }
+            found && (started || NF) { started = 1; print }
+          ' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "CHANGELOG.md has no section for $version" >&2
+            exit 1
+          fi
+          prev="$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2> /dev/null || true)"
+          if [ -n "$prev" ]; then
+            printf '\n**Full Changelog**: %s/%s/compare/%s...%s\n' \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$prev" "$GITHUB_REF_NAME" >> notes.md
+          fi
+          cat notes.md
+          # A run again keeps the release and brings its notes up to date.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+          else
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+              --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
           fi
 
   build:
