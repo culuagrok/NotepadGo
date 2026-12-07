@@ -22,16 +22,13 @@ var selectionBindings = []editor.Binding{
 	{Mods: ui.Cmd | ui.Shift, Key: ui.KeyL, Command: editor.SplitSelectionIntoLines},
 }
 
-// editorInput sees the input of n's editor before it: the zoom's, and the
-// chords of Ctrl+K.
-func (n *note) editorInput(ev ui.InputEvent) bool {
-	if n.ws != nil && n.ws.zoomInput(ev) {
-		return true
-	}
+// editorInput sees the input of n's editor before it: the chords of
+// Ctrl+K.
+func (n *note) editorInput(ev editor.InputEvent) bool {
 	switch ev.Kind {
-	case ui.InputPointerDown:
+	case editor.InputPointerDown:
 		n.chordK = false
-	case ui.InputKeyDown:
+	case editor.InputKeyDown:
 		if ev.Key == ui.KeyUnknown {
 			return false // a modifier on its own, as Ctrl held for the chord's second key
 		}

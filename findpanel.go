@@ -1,10 +1,11 @@
 package main
 
 import (
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo"
-
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -13,40 +14,63 @@ import (
 // Sublime Text's: the options on the left (regular expression, match case,
 // whole word, in selection), the fields in the middle and the buttons on
 // the right. The editor does the searching; RenderFindBar hands its find
-// bar to the panel, which builds it below the text instead of over it.
+// bar to the panel, which shows below the text instead of over it.
 type findPanel struct {
-	// bar is the editor's find bar of this build, nil while it is closed.
-	// It is set as the editor builds and used once the panel builds, later
-	// in the same pass, never kept for the next.
-	bar *editor.FindBar
+	// bar is the editor's find bar while it is open, nil while it is
+	// closed.
+	bar *ui.Signal[*editor.FindBar]
 	// replace is the replacement as typed: with a regular expression, \1
 	// and \n mean what they mean in Sublime Text (replacementFor).
-	replace string
-	// act is what a menu item asked of the find bar, done as the editor
-	// builds it next.
+	replace *ui.Signal[string]
+	// act is what a menu item asked of the find bar, done once it opens.
 	act func(*editor.FindBar)
 }
 
-// renderFindBar takes the editor's find bar for the panel and leaves the
-// editor's own place for it empty.
-func (n *note) renderFindBar(_ *ui.Context, bar ui.Element, f *editor.FindBar) {
-	bar.Size(0, 0)
-	n.find.bar = f
-	if act := n.find.act; act != nil {
-		n.find.act = nil
-		*f.Replacement() = replacementFor(n.find.replace, *f.Regexp())
-		act(f)
-	}
+func newFindPanel() findPanel {
+	return findPanel{bar: ui.NewSignal[*editor.FindBar](nil), replace: ui.NewSignal("")}
+}
+
+// renderFindBar takes the editor's find bar for the panel, while it is
+// open, and leaves the editor's own place for it empty.
+func (n *note) renderFindBar(bar ui.Element, f *editor.FindBar) {
+	bar.Hidden(true)
+	c := ui.Current()
+	c.Post(func() {
+		n.find.bar.Set(f)
+		if act := n.find.act; act != nil {
+			n.find.act = nil
+			n.findAct(f, act)
+		}
+	})
+	ui.OnCleanup(func() {
+		c.Post(func() {
+			if n.find.bar.Peek() == f {
+				n.find.bar.Set(nil)
+			}
+		})
+	})
+}
+
+// findAct does act on the find bar f, with the replacement as typed.
+func (n *note) findAct(f *editor.FindBar, act func(*editor.FindBar)) {
+	f.Replacement().Set(replacementFor(n.find.replace.Peek(), f.Regexp().Peek()))
+	act(f)
 }
 
 // findCommand runs a command of the Find menu in n's editor, and act on
-// its find bar once it opens, when not nil.
+// its find bar, when not nil, at once when it is open, else as it opens.
 func (n *note) findCommand(cmd editor.Command, act func(*editor.FindBar)) {
 	if cmd != editor.NoCommand {
 		n.code.Run(cmd)
 	}
+	if act == nil {
+		return
+	}
+	if f := n.find.bar.Peek(); f != nil {
+		n.findAct(f, act)
+		return
+	}
 	n.find.act = act
-	n.ws.redraw()
 }
 
 // replacementFor returns the replacement the editor expands for what was
@@ -84,105 +108,113 @@ func replacementFor(typed string, regex bool) string {
 	return b.String()
 }
 
-// findPanelView builds the panel while the editor's find is open.
-func (n *note) findPanelView(c *ui.Context) {
-	f := n.find.bar
-	n.find.bar = nil
-	if f == nil {
-		return
-	}
-	t := c.Theme()
-	regex := f.Regexp()
-	*f.Replacement() = replacementFor(n.find.replace, *regex)
-	count, _ := f.Matches()
-	replacing := f.Replacing()
-
-	toggle := func(key string, on *bool, label, tip string) {
-		b := ui.ToggleBase(c.Key(key), on).Size(t.Space(7), t.Space(7)).Center().Radius(t.Radius-2).
-			Border(1, t.Border).Label(tip).Tooltip(tip).KeepFocus()
-		if *on {
-			b.Background(t.Accent.Alpha(0.22)).Border(1, t.Accent).TextColor(t.Accent)
-		}
-		b.Children(func() { ui.Text(c, label).FontSize(t.FontSize - 1).Font("monospace") })
-	}
-	button := func(key, label, tip string, enabled bool) bool {
-		return ui.Button(c.Key(key), label).Padding(t.Space(1), t.Space(2.5)).FontSize(t.FontSize - 1).
-			Tooltip(tip).Disabled(!enabled).KeepFocus().Clicked()
-	}
-	field := func(key string, value *string, placeholder string, invalid bool, input func(ui.Element) ui.Element) {
-		in := ui.TextInput(c.Key(key), value).Placeholder(placeholder).Label(placeholder).
-			FontSize(t.FontSize - 1).Font("monospace").Invalid(invalid).FillWidth()
-		input(in)
-	}
-
-	ui.Box(c).Key("find-panel").Role(ui.RoleToolbar).Label("Find and Replace").
-		Padding(t.Space(1.5), t.Space(2)).Background(t.Surface).Border(1, t.Border).
-		Grid().ColumnTracks(ui.FitContent(), ui.FitContent(), ui.Fr(1), ui.FitContent()).
-		Gap(t.Space(1.5)).AlignItems(ui.Center).Children(func() {
-		// Sublime Text's keys for the options, while the panel has the
-		// keyboard.
-		c.OnShortcut(ui.Alt, ui.KeyR, func() { *regex = !*regex })
-		c.OnShortcut(ui.Alt, ui.KeyC, func() { *f.CaseSensitive() = !*f.CaseSensitive() })
-		c.OnShortcut(ui.Alt, ui.KeyW, func() { *f.WholeWord() = !*f.WholeWord() })
-		c.OnShortcut(ui.Alt, ui.KeyEnter, func() { findAll(f) })
-
-		ui.Row(c).Gap(t.Space(1)).Children(func() {
-			toggle("find-regex", regex, ".*", "Regular expression (Alt+R)")
-			toggle("find-case", f.CaseSensitive(), "Aa", "Match case (Alt+C)")
-			toggle("find-word", f.WholeWord(), "\"\"", "Whole word (Alt+W)")
-			toggle("find-sel", f.InSelection(), "[ ]", "In selection")
-		})
-		ui.Text(c, "Find:").FontSize(t.FontSize - 1).TextColor(t.TextMuted)
-		ui.Row(c).Gap(t.Space(2)).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Grow(1).Children(func() {
-				field("find-query", f.Query(), "Find", f.Err() != nil, f.QueryInput)
-			})
-			status, color := f.Status(), t.TextMuted
-			if err := f.Err(); err != nil {
-				status, color = "Invalid regex: "+regexError(err), t.Danger
-			} else if *f.Query() != "" && count == 0 {
-				color = t.Danger
-			}
-			ui.Text(c, status).FontSize(t.FontSize - 2).TextColor(color).FontFeatures("tnum").
-				SingleLine().MaxWidth(t.Space(60)).Role(ui.RoleStatus)
-		})
-		ui.Row(c).Gap(t.Space(1)).Children(func() {
-			if button("find-next", "Find", "Find next (Enter, F3)", count > 0) {
-				f.Next()
-			}
-			if button("find-prev", "Find Prev", "Find previous (Shift+Enter, Shift+F3)", count > 0) {
-				f.Previous()
-			}
-			if button("find-all", "Find All", "Select every match (Alt+Enter)", count > 0) {
-				findAll(f)
-			}
-			if f.CanReplace() && button("find-toggle-replace", "⇅", "Show or hide Replace (Ctrl+H)", true) {
-				f.SetReplacing(!replacing)
-			}
-			if button("find-close", "✕", "Close (Esc)", true) {
-				f.Close()
-			}
-		})
-		if replacing {
-			ui.Box(c)
-			ui.Text(c, "Replace:").FontSize(t.FontSize - 1).TextColor(t.TextMuted)
-			hint := "Replace"
-			if *regex {
-				hint = "Replace (\\1 or $1 for groups, \\n for a newline)"
-			}
-			field("find-replace", &n.find.replace, hint, false, f.ReplacementInput)
-			ui.Row(c).Gap(t.Space(1)).Children(func() {
-				if button("find-replace-one", "Replace", "Replace this match and find the next (Enter)", count > 0) {
-					f.Replace()
-				}
-				if button("find-replace-all", "Replace All", "Replace every match, as one undo (Ctrl+Enter)", count > 0) {
-					f.ReplaceAll()
-				}
-			})
+// findPanelView makes the panel while the editor's find bar is open.
+func (n *note) findPanelView() {
+	ui.DynamicOn(n.find.bar.Get, func(f *editor.FindBar) {
+		if f != nil {
+			n.findPanel(f)
 		}
 	})
-	// What the panel did shows once the editor builds again.
-	c.Invalidate()
+}
+
+// findPanel makes the panel of the find bar f.
+func (n *note) findPanel(f *editor.FindBar) {
+	t := ui.Current().Theme()
+	regex := f.Regexp()
+	// The editor replaces with what was typed, as Sublime Text reads it.
+	ui.Watch(func() string { return replacementFor(n.find.replace.Get(), regex.Get()) },
+		func(v, _ string) { f.Replacement().Set(v) })
+	// count is the number of matches, following the query, its options and
+	// the text.
+	count := func() int {
+		f.Status().Get()
+		k, _ := f.Matches()
+		return k
+	}
+	small := s.FontSize(t.FontSize - 1)
+
+	toggle := func(on *ui.Signal[bool], label, tip string) {
+		ui.ToggleBase(on).Label(tip).Tooltip(tip).KeepFocus().
+			Style(s.Width(t.Space(7)), s.Height(t.Space(7)), s.Align(s.Center), s.Justify(s.Center),
+				s.Radius(t.Radius-2), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				s.Checked(s.Background(s.Palette.Accent.Alpha(0.22)), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.Accent))).
+			Children(func() { ui.Text(label).Style(small, s.Font("monospace")) })
+	}
+	button := func(label, tip string, enabled func() bool, fn func()) {
+		ui.Button(label).Tooltip(tip).Disabled(func() bool { return !enabled() }).KeepFocus().
+			Style(s.Padding(t.Space(1), t.Space(2.5)), small).OnClick(fn)
+	}
+	found := func() bool { return count() > 0 }
+	always := func() bool { return true }
+
+	panel := ui.Box().Key("find-panel").Role(ui.RoleToolbar).Label("Find and Replace").
+		Style(s.Padding(t.Space(1.5), t.Space(2)), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Columns(s.Tracks(s.FitContent(), s.FitContent(), s.Fr(1), s.FitContent())), s.Gap(t.Space(1.5)), s.Align(s.Center))
+	// Sublime Text's keys for the options, while the panel has the
+	// keyboard; Escape closes it.
+	flip := func(sig *ui.Signal[bool]) func() { return func() { sig.Set(!sig.Peek()) } }
+	panel.OnShortcut(ui.Alt, ui.KeyR, flip(regex)).
+		OnShortcut(ui.Alt, ui.KeyC, flip(f.CaseSensitive())).
+		OnShortcut(ui.Alt, ui.KeyW, flip(f.WholeWord())).
+		OnShortcut(ui.Alt, ui.KeyEnter, func() { findAll(f) }).
+		OnShortcut(0, ui.KeyEscape, f.Close)
+	panel.Children(func() {
+		ui.Row().Style(s.Gap(t.Space(1))).Children(func() {
+			toggle(regex, ".*", "Regular expression (Alt+R)")
+			toggle(f.CaseSensitive(), "Aa", "Match case (Alt+C)")
+			toggle(f.WholeWord(), "\"\"", "Whole word (Alt+W)")
+			toggle(f.InSelection(), "[ ]", "In selection")
+		})
+		ui.Text("Find:").Style(small, s.TextColor(s.Palette.TextMuted))
+		ui.Row().Style(s.Gap(t.Space(2)), s.Align(s.Center)).Children(func() {
+			ui.Box().Style(s.Grow(1)).Children(func() {
+				// The panel shows a moment after the bar opens: it takes the
+				// focus as the editor's bar would, the query selected.
+				f.QueryInput(ui.TextInput(f.Query()).Placeholder("Find").SetTextSelection(0, math.MaxInt)).Label("Find").Invalid(f.Invalid()).AutoFocus().
+					Style(small, s.Font("monospace"), s.Width(s.Fill))
+			})
+			ui.Text(func() string {
+				if f.Invalid().Get() {
+					if err := f.Err(); err != nil {
+						return "Invalid regex: " + regexError(err)
+					}
+				}
+				return f.Status().Get()
+			}).Role(ui.RoleStatus).
+				Style(s.FontSize(t.FontSize-2), s.FontFeatures("tnum"), s.SingleLine(true), s.MaxWidth(t.Space(60)),
+					s.TextColor(func() s.Color {
+						if f.Invalid().Get() || f.Query().Get() != "" && count() == 0 {
+							return s.Palette.Danger
+						}
+						return s.Palette.TextMuted
+					}))
+		})
+		ui.Row().Style(s.Gap(t.Space(1))).Children(func() {
+			button("Find", "Find next (Enter, F3)", found, f.Next)
+			button("Find Prev", "Find previous (Shift+Enter, Shift+F3)", found, f.Previous)
+			button("Find All", "Select every match (Alt+Enter)", found, func() { findAll(f) })
+			if f.CanReplace() {
+				button("⇅", "Show or hide Replace (Ctrl+H)", always, flip(f.Replacing()))
+			}
+			button("✕", "Close (Esc)", always, f.Close)
+		})
+		ui.Show(f.Replacing(), func() {
+			ui.Box()
+			ui.Text("Replace:").Style(small, s.TextColor(s.Palette.TextMuted))
+			hint := func() string {
+				if regex.Get() {
+					return "Replace (\\1 or $1 for groups, \\n for a newline)"
+				}
+				return "Replace"
+			}
+			f.ReplacementInput(ui.TextInput(n.find.replace).Placeholder(hint)).Label("Replace").
+				Style(small, s.Font("monospace"), s.Width(s.Fill))
+			ui.Row().Style(s.Gap(t.Space(1))).Children(func() {
+				button("Replace", "Replace this match and find the next (Enter)", found, f.Replace)
+				button("Replace All", "Replace every match, as one undo (Ctrl+Enter)", found, f.ReplaceAll)
+			})
+		})
+	})
 }
 
 // findAll selects every match and goes back to the text, which then
@@ -215,9 +247,9 @@ func findMenu() *mygo.MenuItem {
 			}
 		}}
 	}
-	replaceNext := func(f *editor.FindBar) { f.SetReplacing(true); f.Replace() }
+	replaceNext := func(f *editor.FindBar) { f.Replacing().Set(true); f.Replace() }
 	return &mygo.MenuItem{Label: "Find", Submenu: []*mygo.MenuItem{
-		item("Find…", "CmdOrCtrl+F", editor.Find, func(f *editor.FindBar) { f.SetReplacing(false) }),
+		item("Find…", "CmdOrCtrl+F", editor.Find, func(f *editor.FindBar) { f.Replacing().Set(false) }),
 		item("Find Next", "F3", editor.FindNext, nil),
 		item("Find Previous", "Shift+F3", editor.FindPrevious, nil),
 		item("Find All", "Alt+F3", editor.SelectAllMatches, nil),

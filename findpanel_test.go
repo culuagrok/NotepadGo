@@ -5,8 +5,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
 )
 
 func TestReplacementFor(t *testing.T) {
@@ -35,13 +35,11 @@ func TestReplacementFor(t *testing.T) {
 // saves the frame.
 func TestFindPanel(t *testing.T) {
 	text := "name: Alice\nname: Bob\nage: 42\n"
-	n := &note{code: newEditor(text), text: text, split: 50}
-	n.seen = n.code.Buffer.Version()
-	n.code.RenderFindBar = n.renderFindBar
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			editor.View(c.Key("editor"), n.code).Grow(1).FillWidth().AutoFocus()
-			n.findPanelView(c)
+	n := newNote("", file{Text: text, Encoding: defaultEncoding, EOL: "lf"}, stamp{})
+	tt := ui.NewTester(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			n.editorPane()
+			n.findPanelView()
 		})
 	}, 900, 360)
 	tt.Frame()
@@ -67,7 +65,7 @@ func TestFindPanel(t *testing.T) {
 	if !tt.HasText("1 of 2") {
 		t.Fatalf("regex matches: %q", tt.Texts())
 	}
-	n.find.replace = "who=\\1"
+	n.find.replace.Set("who=\\1")
 	tt.Frame()
 	if out := os.Getenv("NOTEPAD_SNAPSHOT"); out != "" {
 		f, err := os.Create(out)

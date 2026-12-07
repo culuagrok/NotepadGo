@@ -12,7 +12,7 @@ import (
 // clicking it restores the default.
 func TestZoom(t *testing.T) {
 	dir := t.TempDir()
-	w := &workspace{}
+	w := newGroup(nil).newWorkspace()
 	long := ""
 	for range 200 {
 		long += "a line of text\n"
@@ -22,14 +22,14 @@ func TestZoom(t *testing.T) {
 	w.choose(w.notes[0])
 	tt := ui.NewTester(w.view, 900, 400)
 	tt.Frame()
-	tt.Wheel(450, 200, 0, 100)
+	tt.Wheel(ui.Point{X: 450, Y: 200}, 0, 100, false, 0)
 	tt.Frame()
 	if w.group().fontSize != 0 {
 		t.Fatalf("the wheel alone zoomed to %v", w.group().fontSize)
 	}
 	tt.HoldModifiers(ui.Ctrl)
-	tt.Wheel(450, 200, 0, -100) // over the editor, which can scroll
-	tt.Wheel(450, 200, 0, -100)
+	tt.Wheel(ui.Point{X: 450, Y: 200}, 0, -100, false, ui.Ctrl) // over the editor, which can scroll
+	tt.Wheel(ui.Point{X: 450, Y: 200}, 0, -100, false, ui.Ctrl)
 	tt.Frame()
 	if w.textSize() != defaultTextSize+2 || w.active().code.Font.Size != defaultTextSize+2 {
 		t.Fatalf("two notches up: size %v, editor %v", w.textSize(), w.active().code.Font.Size)
@@ -37,20 +37,20 @@ func TestZoom(t *testing.T) {
 	if !tt.HasText("115%") {
 		t.Fatalf("the status bar lacks the zoom: %q", tt.Texts())
 	}
-	tt.Wheel(450, 20, 0, 100) // over the tabs
+	tt.Wheel(ui.Point{X: 450, Y: 20}, 0, 100, false, ui.Ctrl) // over the tabs
 	tt.Frame()
 	if w.textSize() != defaultTextSize+1 {
 		t.Fatalf("a notch down over the tabs: size %v", w.textSize())
 	}
 	// A touchpad's scroll zooms a step per zoomScrollStep.
-	tt.Scroll(450, 200, 0, -zoomScrollStep/2)
-	tt.Scroll(450, 200, 0, -zoomScrollStep/2)
+	tt.Wheel(ui.Point{X: 450, Y: 200}, 0, -zoomScrollStep/2, true, ui.Ctrl)
+	tt.Wheel(ui.Point{X: 450, Y: 200}, 0, -zoomScrollStep/2, true, ui.Ctrl)
 	tt.Frame()
 	if w.textSize() != defaultTextSize+2 {
 		t.Fatalf("a touchpad's scroll up: size %v", w.textSize())
 	}
 	tt.HoldModifiers(0)
-	tt.Pinch(450, 200, 2)
+	tt.Pinch(ui.Point{X: 450, Y: 200}, 2)
 	tt.Frame()
 	if w.textSize() != 2*(defaultTextSize+2) {
 		t.Fatalf("a pinch: size %v", w.textSize())

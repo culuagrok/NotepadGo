@@ -28,6 +28,10 @@ type group struct {
 	fontSize   float32 // the size of the text the zoom gives; 0: the default
 	zoomScroll float32 // a precise scroll with Ctrl held, short of a step
 
+	// ver counts the changes of what every window shows alike, the zoom
+	// and word wrap, for the bindings that show them (redraw).
+	ver *ui.Signal[uint64]
+
 	// show makes the window of w, at pos when not nil, width by height
 	// when not zero. Nil in tests, which make no windows.
 	show func(w *workspace, pos *mygo.Point, width, height int)
@@ -36,11 +40,11 @@ type group struct {
 // notepad is the group of the app's windows. Main thread only.
 var notepad *group
 
-func newGroup(s *session) *group { return &group{session: s} }
+func newGroup(s *session) *group { return &group{session: s, ver: ui.NewSignal[uint64](0)} }
 
 // newWorkspace adds a workspace to g, without its window yet.
 func (g *group) newWorkspace() *workspace {
-	w := &workspace{g: g}
+	w := &workspace{g: g, ver: ui.NewSignal[uint64](0)}
 	g.windows = append(g.windows, w)
 	if g.focused == nil {
 		g.focused = w
@@ -52,7 +56,8 @@ func (g *group) newWorkspace() *workspace {
 // tests, is alone in one.
 func (w *workspace) group() *group {
 	if w.g == nil {
-		w.g = &group{windows: []*workspace{w}, focused: w}
+		w.g = newGroup(nil)
+		w.g.windows, w.g.focused = []*workspace{w}, w
 	}
 	return w.g
 }
@@ -93,10 +98,11 @@ func (g *group) find(path string) (*workspace, *note) {
 	return nil, nil
 }
 
-// redraw builds every window again.
+// redraw shows the changes of what every window shows alike.
 func (g *group) redraw() {
+	g.ver.Update(inc)
 	for _, w := range g.windows {
-		w.redraw()
+		w.invalidate()
 	}
 }
 
@@ -172,7 +178,11 @@ var tearPointer = mygo.Point{X: 80, Y: 16}
 // dragMissed follows a tab let go over nothing that takes it, at at in
 // the window's coordinates: past the window's edge, it tears out.
 func (w *workspace) dragMissed(n *note, at ui.Point) {
-	if at.X >= 0 && at.Y >= 0 && at.X <= w.size.W && at.Y <= w.size.H {
+	var size ui.Rect
+	if w.root.Valid() {
+		size = w.root.Bounds()
+	}
+	if at.X >= 0 && at.Y >= 0 && at.X <= size.W && at.Y <= size.H {
 		return // within the window
 	}
 	pt := mygo.Point{X: int(at.X), Y: int(at.Y)}

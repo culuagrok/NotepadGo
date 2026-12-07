@@ -25,7 +25,7 @@ func testNote(t *testing.T, path, text string) *note {
 // one. NOTEPAD_SNAPSHOT=<file.png> saves the frame.
 func TestTabs(t *testing.T) {
 	dir := t.TempDir()
-	w := &workspace{}
+	w := newGroup(nil).newWorkspace()
 	w.add(testNote(t, filepath.Join(dir, "alpha.txt"), "first file\n"), false)
 	w.add(testNote(t, filepath.Join(dir, "beta.md"), "# second\n"), false)
 	w.choose(w.notes[0])
@@ -63,7 +63,7 @@ func TestTabs(t *testing.T) {
 	if b := w.notes[1]; !b.edited || b.text == "# second\n" || w.notes[0].edited {
 		t.Fatalf("after typing: edited %v %v, text %q", w.notes[0].edited, b.edited, b.text)
 	}
-	tt.Move(450, 250) // off the tab, whose close button shows × under the pointer
+	tt.MoveTo(ui.Point{X: 450, Y: 250}) // off the tab, whose close button shows × under the pointer
 	tt.Frame()
 	if !tt.HasText("●") {
 		t.Fatalf("an edited tab has no dot: %q", tt.Texts())
@@ -110,7 +110,7 @@ func TestTabs(t *testing.T) {
 // Closing the last tab leaves an untitled one; a file opened in it, empty,
 // takes its place.
 func TestRemoveAndReplace(t *testing.T) {
-	w := &workspace{}
+	w := newGroup(nil).newWorkspace()
 	w.newTab()
 	w.remove(w.notes[0])
 	if len(w.notes) != 1 || w.notes[0].path != "" {
@@ -265,11 +265,11 @@ func TestDropFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	w := &workspace{}
+	w := newGroup(nil).newWorkspace()
 	w.newTab()
 	tt := ui.NewTester(w.view, 900, 400)
 	tt.Frame()
-	if !tt.DragFiles(450, 250) {
+	if !tt.DragFiles(ui.Point{X: 450, Y: 250}) {
 		t.Fatal("the window does not take files dragged over the editor")
 	}
 	tt.Frame()
@@ -281,7 +281,7 @@ func TestDropFiles(t *testing.T) {
 	if tt.HasText("Drop to open") {
 		t.Fatal("the hint stays once the files are dragged out")
 	}
-	if !tt.DropFiles(450, 250, a, dir, b) {
+	if !tt.DropFiles(ui.Point{X: 450, Y: 250}, a, dir, b) {
 		t.Fatal("the window did not take the dropped files")
 	}
 	tt.Frame()
@@ -293,7 +293,7 @@ func TestDropFiles(t *testing.T) {
 		t.Fatalf("after the drop the window shows %q", tt.Texts())
 	}
 	// A file open already is shown, not opened again.
-	tt.DropFiles(100, 200, a)
+	tt.DropFiles(ui.Point{X: 100, Y: 200}, a)
 	tt.Frame()
 	tt.Frame()
 	if len(w.notes) != 2 || w.active() != w.notes[0] {

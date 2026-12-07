@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
@@ -71,37 +72,93 @@ func (n *note) syncText() bool {
 	n.rev++
 	n.updateEdited()
 	n.ws.touch()
+	n.touchView() // the tab, the title and the status bar show the change
 	return true
 }
 
-// editorPane builds the editor, which fills the room it is given.
-func (n *note) editorPane(c *ui.Context) {
-	n.syncZoom(c)
-	n.code.SoftWrap = n.ws.wraps(n)
+// editorLook is what the editor of a note shows as the window and the
+// zoom have it.
+type editorLook struct {
+	size float32
+	wrap bool
+	path string
+}
+
+// look is the editor's look for n now.
+func (n *note) look() editorLook {
+	return editorLook{n.ws.textSize(), n.ws.wraps(n), n.path}
+}
+
+// applyLook gives n's editor its look: the zoom's size, word wrap and the
+// highlighting of its file.
+func (n *note) applyLook(l editorLook) {
+	n.code.Font.Size = l.size
+	n.code.SoftWrap = l.wrap
+	n.syncPath()
+}
+
+// editorPane makes the editor, which fills the room it is given, and
+// follows the edits, the zoom and word wrap.
+func (n *note) editorPane() {
 	if n.code.OnInput == nil {
 		n.code.OnInput = n.editorInput
 	}
-	editor.View(c.Key("editor"), n.code).Grow(1).FillWidth().AutoFocus()
-	if n.syncText() {
-		c.Invalidate() // the tab and the title show the change
-	}
-}
-
-// previewPane builds the Markdown preview of the text.
-func (n *note) previewPane(c *ui.Context) {
-	ui.Scroll(c.Key("preview")).Grow(1).FillWidth().Padding(16, 24).Children(func() {
-		markdown.View(c, n.text, &n.md)
+	n.applyLook(n.look())
+	editor.View(n.code).Key("editor").Style(s.Grow(1), s.Width(s.Fill)).AutoFocus()
+	ui.Watch(n.code.Version, func(uint64, uint64) { n.syncText() })
+	ui.Watch(func() editorLook {
+		n.ver.Get()
+		if n.ws != nil {
+			n.ws.group().ver.Get()
+		}
+		return n.look()
+	}, func(l, prev editorLook) {
+		if l != prev {
+			n.applyLook(l)
+			n.code.Refresh()
+		}
 	})
 }
 
-// body builds the editor, beside the preview when it shows.
-func (n *note) body(c *ui.Context) {
-	if !n.preview {
-		n.editorPane(c)
-		return
-	}
-	ui.SplitPercent(c.Key("split"), &n.split,
-		func() { ui.Column(c).Fill().Children(func() { n.editorPane(c) }) },
-		func() { ui.Column(c).Fill().Children(func() { n.previewPane(c) }) },
-	).SplitReset(50).Grow(1).FillWidth()
+// previewLook is what the Markdown preview of a note is made with: the
+// size of its text and the file whose folder it loads images from.
+type previewLook struct {
+	size float32
+	path string
+}
+
+// previewPane makes the Markdown preview of the text, made anew when the
+// zoom or the file changes.
+func (n *note) previewPane() {
+	c := ui.Current()
+	ui.DynamicOn(func() previewLook {
+		n.ver.Get()
+		if n.ws != nil {
+			n.ws.group().ver.Get()
+		}
+		return previewLook{n.ws.previewTextSize(c.Theme().FontSize), n.path}
+	}, func(l previewLook) {
+		n.syncPath()
+		n.md.Theme = nil
+		if l.size != 0 {
+			n.md.Theme = &markdown.Theme{FontSize: l.size}
+		}
+		ui.ScrollView().Key("preview").Style(s.Grow(1), s.Width(s.Fill), s.Padding(16, 24)).Children(func() {
+			markdown.View(func() string { n.ver.Get(); return n.text }, &n.md)
+		})
+	})
+}
+
+// body makes the editor, beside the preview when it shows.
+func (n *note) body() {
+	ui.DynamicOn(func() bool { n.ver.Get(); return n.preview }, func(preview bool) {
+		if !preview {
+			n.editorPane()
+			return
+		}
+		ui.SplitPercent(n.split,
+			func() { ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(n.editorPane) },
+			func() { ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(n.previewPane) },
+		).Reset(50).Key("split").Style(s.Grow(1), s.Width(s.Fill))
+	})
 }

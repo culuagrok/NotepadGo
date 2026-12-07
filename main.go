@@ -26,7 +26,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/plugins/updater/native"
+	"github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -238,7 +238,7 @@ func main() {
 	// Checks for updates in the background a few seconds after launch and
 	// then daily, without blocking the UI; builds that cannot update
 	// themselves (development builds, package installs) never check.
-	mygo.Use(native.Plugin)
+	mygo.Use(updater.Plugin)
 	current := loadTheme()
 	mygo.Theme.SetSource(current)
 	setEnc, reopenEnc := encodingItems()

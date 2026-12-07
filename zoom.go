@@ -4,7 +4,6 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
 )
 
 // Zoom makes the text of every tab, in every window, larger or smaller, as Notepad++'s
@@ -28,6 +27,25 @@ func (w *workspace) textSize() float32 {
 		return defaultTextSize
 	}
 	return w.group().fontSize
+}
+
+// zoomed reports whether the text is not at its default size, following
+// the zoom.
+func (g *group) zoomed() bool {
+	g.ver.Get()
+	return g.fontSize != 0
+}
+
+// previewTextSize is the size of the Markdown preview's text, base at
+// 100%: 0, its default, while the text is not zoomed.
+func (w *workspace) previewTextSize(base float32) float32 {
+	if w == nil || w.group().fontSize == 0 {
+		return 0
+	}
+	if base == 0 {
+		base = 14 // as markdown.DefaultTheme
+	}
+	return base * w.textSize() / defaultTextSize
 }
 
 // zoomPercent is the zoom as the status bar shows it.
@@ -59,56 +77,34 @@ func (w *workspace) zoomIn()    { w.zoom(1) }
 func (w *workspace) zoomOut()   { w.zoom(-1) }
 func (w *workspace) resetZoom() { w.setTextSize(defaultTextSize) }
 
-// zoomInput zooms with Ctrl and the wheel, and with a pinch, and leaves
-// the rest of the input. The editor gives it what comes to it first
-// (State.OnInput), and the window what comes elsewhere, as over the
-// preview.
-func (w *workspace) zoomInput(ev ui.InputEvent) bool {
-	g := w.group()
-	switch {
-	case ev.Kind == ui.InputZoom:
-		g.zoomScroll = 0
-		w.setTextSize(w.textSize() * ev.Scale)
-		return true
-	case ev.Kind == ui.InputScroll && ev.Mods&ui.Ctrl != 0 && ev.DY != 0:
-		// Up, away from the user, makes it larger, as in browsers.
-		if !ev.Precise {
-			if ev.DY < 0 {
-				w.zoomIn()
-			} else {
-				w.zoomOut()
-			}
-			return true
-		}
-		g.zoomScroll += ev.DY
-		for ; g.zoomScroll <= -zoomScrollStep; g.zoomScroll += zoomScrollStep {
+// wheelZoom zooms with Ctrl and the wheel, or a touchpad's scroll, and
+// reports whether it took the scroll, which otherwise scrolls.
+func (w *workspace) wheelZoom(ev ui.ScrollEvent) bool {
+	if ev.Mods&ui.Ctrl == 0 || ev.DY == 0 {
+		return false
+	}
+	// Up, away from the user, makes it larger, as in browsers.
+	if !ev.Precise {
+		if ev.DY < 0 {
 			w.zoomIn()
-		}
-		for ; g.zoomScroll >= zoomScrollStep; g.zoomScroll -= zoomScrollStep {
+		} else {
 			w.zoomOut()
 		}
 		return true
 	}
-	return false
+	g := w.group()
+	g.zoomScroll += ev.DY
+	for ; g.zoomScroll <= -zoomScrollStep; g.zoomScroll += zoomScrollStep {
+		w.zoomIn()
+	}
+	for ; g.zoomScroll >= zoomScrollStep; g.zoomScroll -= zoomScrollStep {
+		w.zoomOut()
+	}
+	return true
 }
 
-// syncZoom gives n's editor and preview the size of the zoom.
-func (n *note) syncZoom(c *ui.Context) {
-	w := n.ws
-	n.code.Font.Size = w.textSize()
-	var th *markdown.Theme
-	if w != nil && w.group().fontSize != 0 {
-		base := c.Theme().FontSize
-		if base == 0 {
-			base = 14 // as markdown.DefaultTheme
-		}
-		size := base * w.textSize() / defaultTextSize
-		if n.md.Theme != nil && n.md.Theme.FontSize == size {
-			return
-		}
-		th = &markdown.Theme{FontSize: size}
-	}
-	if th != nil || n.md.Theme != nil {
-		n.md.Theme = th
-	}
+// pinchZoom zooms with a touchpad's pinch.
+func (w *workspace) pinchZoom(p ui.Pinch) {
+	w.group().zoomScroll = 0
+	w.setTextSize(w.textSize() * p.Scale)
 }

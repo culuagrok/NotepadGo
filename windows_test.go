@@ -17,10 +17,10 @@ func dragTab(t *testing.T, tt *ui.Tester, name string, x, y float32) {
 		t.Fatalf("no tab %q: %q", name, tt.Texts())
 	}
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(cx, cy)
-	tt.Move(cx+10, cy+10)
-	tt.Move(x, y)
-	tt.Release(x, y)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
+	tt.MoveTo(ui.Point{X: cx + 10, Y: cy + 10})
+	tt.MoveTo(ui.Point{X: x, Y: y})
+	tt.Release(ui.Point{X: x, Y: y})
 	tt.Frame()
 	tt.Frame()
 }

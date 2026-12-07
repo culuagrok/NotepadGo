@@ -9,7 +9,9 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
@@ -149,20 +151,37 @@ type note struct {
 
 	find findPanel // the Find and Replace panel
 
-	preview bool    // the Markdown preview shows
-	split   float32 // the editor's share of the width, in percent
+	preview bool                // the Markdown preview shows
+	split   *ui.Signal[float32] // the editor's share of the width, in percent
 	md      markdown.Options
+
+	// ver counts the changes of what the window shows of n: its name, its
+	// text, whether it is edited, its encoding and line ending, its preview.
+	// The bindings showing them read it (touchView).
+	ver *ui.Signal[uint64]
 }
 
 // newNote returns the note of a file read from path, or of an untitled
 // document when path is "".
 func newNote(path string, f file, st stamp) *note {
-	n := &note{id: newID(), path: path, saved: f, stamp: st, split: 50, preview: isMarkdown(path)}
+	n := &note{id: newID(), path: path, saved: f, stamp: st, preview: isMarkdown(path),
+		split: ui.NewSignal[float32](50), ver: ui.NewSignal[uint64](0)}
 	n.text, n.encoding, n.lineEnding = f.Text, f.Encoding, f.EOL
 	n.code = newEditor(f.Text)
 	n.seen = n.code.Buffer.Version()
 	n.code.RenderFindBar = n.renderFindBar
+	n.find = newFindPanel()
 	return n
+}
+
+// inc is the next count of a version signal.
+func inc(v uint64) uint64 { return v + 1 }
+
+// touchView shows the changes of n: its tab, the window's title and the
+// status bar follow.
+func (n *note) touchView() {
+	n.ver.Update(inc)
+	n.ws.invalidate()
 }
 
 // untitledFile is the content of a new document.
@@ -197,7 +216,7 @@ func (n *note) changed() {
 	n.updateEdited()
 	syncMenus(n)
 	n.ws.touch()
-	n.ws.redraw()
+	n.touchView()
 }
 
 // setEncoding saves the document in another encoding from now on, which
@@ -235,52 +254,62 @@ func (n *note) togglePreview() {
 	n.preview = !n.preview
 	syncMenus(n)
 	n.ws.touch()
-	n.ws.redraw()
+	n.touchView()
 }
 
-// view builds the document of the tab shown: the editor, the find panel
-// and the status bar.
-func (n *note) view(c *ui.Context) {
-	t := c.Theme()
-	w := n.ws
-	if n.conflict {
-		ui.Row(c).Padding(10).Gap(8).Background(t.Warning.Alpha(0.15)).Children(func() {
-			ui.Text(c, "Another program changed this file. Save to keep your version, or revert.").Grow(1)
-			if ui.Button(c.Key("revert"), "Revert").Clicked() && w != nil {
-				w.revertNow(n)
-			}
-			if ui.PrimaryButton(c.Key("save"), "Save").Clicked() && w != nil {
-				w.save(n, saveAnyway, nil)
-			}
+// view makes the document of the tab shown: the editor, the find panel
+// and the status bar, which follow n as it changes.
+func (n *note) view() {
+	ui.Show(func() bool { n.ver.Get(); return n.conflict }, func() {
+		ui.Row().Style(s.Padding(10), s.Gap(8), s.Background(s.Palette.Warning.Alpha(0.15))).Children(func() {
+			ui.Text("Another program changed this file. Save to keep your version, or revert.").Style(s.Grow(1))
+			ui.Button("Revert").OnClick(func() {
+				if n.ws != nil {
+					n.ws.revertNow(n)
+				}
+			})
+			ui.PrimaryButton("Save").OnClick(func() {
+				if n.ws != nil {
+					n.ws.save(n, saveAnyway, nil)
+				}
+			})
 		})
-	}
-	n.syncPath()
-	n.body(c)
-	n.findPanelView(c)
-	ui.Row(c).Padding(4, 10).Gap(16).Children(func() {
-		status := "Saved"
-		switch {
-		case n.path == "":
-			status = "Not saved"
-		case n.missing:
-			status = "Deleted"
-		case n.edited:
-			status = "Edited"
-		}
-		ui.Text(c, fmt.Sprintf("%d characters", len([]rune(n.text)))).FontSize(12).TextColor(t.TextMuted).Grow(1)
-		if k := len(n.code.Selections()); k > 1 {
-			ui.Text(c, fmt.Sprintf("%d selections", k)).FontSize(12).TextColor(t.TextMuted)
-		}
-		ui.Text(c, lineEndingByID(n.lineEnding).Short).FontSize(12).TextColor(t.TextMuted)
-		ui.Text(c, encodingByID(n.encoding).Label).FontSize(12).TextColor(t.TextMuted)
-		ui.Text(c, status).FontSize(12).TextColor(t.TextMuted)
-		if w != nil && w.group().fontSize != 0 {
-			zoom := ui.ButtonBase(c.Key("zoom")).Label("Restore default zoom").Tooltip("Restore default zoom (Ctrl+0)").
-				Children(func() { ui.Text(c, fmt.Sprintf("%d%%", w.zoomPercent())).FontSize(12).TextColor(t.TextMuted) })
-			if zoom.Clicked() {
-				w.resetZoom()
-				c.Invalidate()
+	})
+	n.body()
+	n.findPanelView()
+	muted := s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	ui.Row().Style(s.Padding(4, 10), s.Gap(16)).Children(func() {
+		ui.Text(func() string {
+			n.ver.Get()
+			return fmt.Sprintf("%d characters", utf8.RuneCountInString(n.text))
+		}).Style(muted, s.Grow(1))
+		ui.Show(func() bool { return len(n.code.Selections()) > 1 }, func() {
+			ui.Text(func() string { return fmt.Sprintf("%d selections", len(n.code.Selections())) }).Style(muted)
+		})
+		ui.Text(func() string { n.ver.Get(); return lineEndingByID(n.lineEnding).Short }).Style(muted)
+		ui.Text(func() string { n.ver.Get(); return encodingByID(n.encoding).Label }).Style(muted)
+		ui.Text(func() string {
+			n.ver.Get()
+			switch {
+			case n.path == "":
+				return "Not saved"
+			case n.missing:
+				return "Deleted"
+			case n.edited:
+				return "Edited"
 			}
-		}
+			return "Saved"
+		}).Style(muted)
+		// The zoom, while it is not 100%: clicking it restores it.
+		ui.Show(func() bool { return n.ws != nil && n.ws.group().zoomed() }, func() {
+			ui.ButtonBase().Label("Restore default zoom").Tooltip("Restore default zoom (Ctrl+0)").
+				Children(func() {
+					ui.Text(func() string {
+						n.ws.group().ver.Get()
+						return fmt.Sprintf("%d%%", n.ws.zoomPercent())
+					}).Style(muted)
+				}).
+				OnClick(func() { n.ws.resetZoom() })
+		})
 	})
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Built on MyGo 1.0 (beta 4), whose interface updates only what changes rather than drawing the whole window again: typing lays out and paints just the line you type in, and the tabs, title and status bar follow your edits without rebuilding the rest.
+
 ## 0.4.0
 
 - Drag files from Explorer (or Finder, or a file manager) onto the window to open them in tabs. The window shows "Drop to open" while files are over it; a file already open is shown instead of opened twice, and folders are left out.

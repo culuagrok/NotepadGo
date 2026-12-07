@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -35,7 +36,11 @@ type workspace struct {
 	g      *group          // the app's windows; see group()
 	closed bool            // its window closes, its tabs gone
 	bounds *mygo.Rectangle // where the session had its window
-	size   ui.Rect         // the window's content, as last built
+	root   ui.Element      // the window's content
+
+	// ver counts the changes of the tabs, which of them shows, and what
+	// the window shows of it, for the bindings that show them (redraw).
+	ver *ui.Signal[uint64]
 }
 
 // active returns the note of the tab shown.
@@ -48,16 +53,26 @@ func (w *workspace) active() *note {
 
 func (w *workspace) indexOf(n *note) int { return slices.Index(w.notes, n) }
 
-// redraw builds the window again.
+// redraw shows the changes of w's tabs.
 func (w *workspace) redraw() {
-	if w != nil && w.win != nil {
-		w.win.Update(func() {})
+	if w != nil {
+		w.ver.Update(inc)
+		w.invalidate()
 	}
 }
 
-// later runs fn on the main thread, from a goroutine, and redraws.
+// invalidate asks w's window for a frame, for what changed outside its
+// handlers, as a menu item's click.
+func (w *workspace) invalidate() {
+	if w != nil && w.win != nil {
+		w.win.Invalidate()
+	}
+}
+
+// later runs fn on the main thread, from a goroutine, where the window
+// shows what it changes.
 func (w *workspace) later(fn func()) {
-	if w.win != nil {
+	if w != nil && w.win != nil {
 		w.win.Update(fn)
 	} else {
 		fn()
@@ -564,180 +579,213 @@ func (w *workspace) showErrorNow(message string, err error) {
 
 // ---- The window ----
 
-// view builds the window: the tabs, and the document of the one shown.
-func (w *workspace) view(c *ui.Context) {
-	// What the tabs ask is done once they are built, not while the list
-	// they are in is.
-	var actions []func()
-	act := func(fn func()) { actions = append(actions, fn) }
-	n := w.active()
-	if n != w.shown {
+// view makes the window: the tabs, and the document of the one shown.
+func (w *workspace) view() {
+	// Files dropped anywhere on the window, from Explorer, Finder or a file
+	// manager, open in tabs.
+	fileOver := ui.NewSignal(false)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&w.root).
+		OnScroll(w.wheelZoom).OnPinch(w.pinchZoom).
+		OnFileDrop(w.openDropped).OnFileDragOver(fileOver.Set).
+		Children(func() {
+			ui.Shortcut(ui.Ctrl, ui.KeyTab, func() { w.cycle(1) })
+			ui.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab, func() { w.cycle(-1) })
+			w.tabBar()
+			ui.DynamicOn(func() *note { w.ver.Get(); return w.active() }, func(n *note) {
+				if n != nil {
+					ui.Column().Key("doc-"+n.id).Style(s.Grow(1), s.Width(s.Fill)).Children(n.view)
+				}
+			})
+			ui.Show(fileOver, dropHint)
+		})
+	// The menus follow the tab shown, and the window's title its name.
+	ui.Watch(func() *note { w.ver.Get(); return w.active() }, func(n, _ *note) {
 		w.shown = n
 		syncMenus(n)
 		w.touch()
-	}
-	// Files dropped anywhere on the window, from Explorer, Finder or a file
-	// manager, open in tabs.
-	root := ui.Column(c).Fill().HandleInput(w.zoomInput)
-	w.size = root.Bounds()
-	if files := root.DroppedFiles(); files != nil {
-		act(func() { w.openDropped(files) })
-	}
-	over := root.FileDragOver()
-	root.Children(func() {
-		c.OnShortcut(ui.Ctrl, ui.KeyTab, func() { w.cycle(1) })
-		c.OnShortcut(ui.Ctrl|ui.Shift, ui.KeyTab, func() { w.cycle(-1) })
-		w.tabBar(c, act)
-		if n != nil {
-			ui.Column(c.Key("doc-" + n.id)).Grow(1).FillWidth().Children(func() { n.view(c) })
-		}
-		if over {
-			dropHint(c)
-		}
 	})
-	w.syncWindow(n)
-	for _, fn := range actions {
-		fn()
-	}
-	if len(actions) > 0 {
-		c.Invalidate()
-	}
+	ui.Watch(func() windowTitle {
+		w.ver.Get()
+		n := w.active()
+		if n == nil {
+			return windowTitle{}
+		}
+		n.ver.Get()
+		return windowTitle{n.title(), n.path, n.edited}
+	}, func(t, _ windowTitle) { w.syncWindow(t) })
 }
 
 // dropHint covers the window while files are dragged over it, to tell
 // that dropping them opens them.
-func dropHint(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c.Key("drop-hint")).Absolute().Top(0).Right(0).Bottom(0).Left(0).Center().
-		Background(t.Accent.Alpha(0.08)).Border(2, t.Accent).Children(func() {
-		ui.Text(c, "Drop to open").FontSize(t.FontSize+2).TextColor(t.AccentText).
-			Background(t.Accent).Padding(t.Space(1.5), t.Space(3)).Radius(t.Radius)
+func dropHint() {
+	t := ui.Current().Theme()
+	ui.Column().Key("drop-hint").Style(s.Position(s.Absolute), s.Top(0), s.Right(0), s.Bottom(0), s.Left(0), s.Align(s.Center), s.Justify(s.Center),
+		s.Background(s.Palette.Accent.Alpha(0.08)), s.BorderWidth(2), s.BorderColor(s.Palette.Accent)).Children(func() {
+		ui.Text("Drop to open").Style(s.FontSize(t.FontSize+2), s.TextColor(s.Palette.AccentText), s.Background(s.Palette.Accent),
+			s.Padding(t.Space(1.5), t.Space(3)), s.Radius(t.Radius))
 	})
 }
 
-// tabBar builds the row of tabs and the button that adds one.
-func (w *workspace) tabBar(c *ui.Context, act func(func())) {
-	t := c.Theme()
-	bar := ui.Row(c.Key("tab-bar")).FillWidth().AlignItems(ui.Center).Background(t.Surface)
+// tabIDs names the tabs of w, in order: the list of tabs is made anew
+// when it changes.
+func (w *workspace) tabIDs() string {
+	ids := make([]string, len(w.notes))
+	for i, n := range w.notes {
+		ids[i] = n.id
+	}
+	return strings.Join(ids, ",")
+}
+
+// tabBar makes the row of tabs and the button that adds one.
+func (w *workspace) tabBar() {
+	t := ui.Current().Theme()
 	// A tab dropped past the others goes last.
-	if n, ok := ui.Drop[*note](bar); ok {
-		act(func() { w.moveTab(n, len(w.notes)-1) })
-	}
-	bar.Children(func() {
-		ui.ScrollHorizontal(c.Key("tab-scroll")).Grow(1).Scrollbars(false).Children(func() {
-			tabs := ui.TabsBase(c, &w.cur, len(w.notes))
-			tabs.List.Gap(t.Space(0.5)).Padding(t.Space(1), t.Space(1), 0).Label("Open documents").Children(func() {
-				for i, n := range w.notes {
-					w.tab(c, tabs, i, n, act)
-				}
+	ui.Row().Key("tab-bar").Style(s.Width(s.Fill), s.Align(s.Center), s.Background(s.Palette.Surface)).
+		OnDrop(func(n *note, _ ui.Point) { w.moveTab(n, len(w.notes)-1) }).
+		Children(func() {
+			ui.ScrollView().Key("tab-scroll").Scrollbars(false).Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1)).Children(func() {
+				ui.DynamicOn(func() string { w.ver.Get(); return w.tabIDs() }, func(string) { w.tabList() })
 			})
+			ui.ButtonBase().Key("new-tab").Label("New tab").Tooltip("New tab (Ctrl+N)").
+				Style(s.Width(t.Space(7)), s.Height(t.Space(7)), s.Align(s.Center), s.Justify(s.Center), s.Radius(t.Radius), s.Margin(0, t.Space(1)),
+					s.Hover(s.Background(s.Palette.SurfaceHover))).
+				Children(func() {
+					ui.Text("+").Style(s.FontSize(t.FontSize+3), s.TextColor(s.Palette.TextMuted))
+				}).
+				OnClick(w.newTab)
 		})
-		if ui.ButtonBase(c.Key("new-tab")).Size(t.Space(7), t.Space(7)).Center().Radius(t.Radius).
-			Margin(0, t.Space(1)).Label("New tab").Tooltip("New tab (Ctrl+N)").Children(func() {
-			ui.Text(c, "+").FontSize(t.FontSize + 3).TextColor(t.TextMuted)
-		}).Clicked() {
-			act(w.newTab)
-		}
-	})
-	ui.Box(c).Height(1).FillWidth().Background(t.Border)
+	ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(s.Palette.Border))
 }
 
-// tab builds the tab of n: its name, and a button that closes it, which
-// shows a dot while it has unsaved changes. A middle click closes it too,
-// and its menu has the commands of Notepad++'s.
-func (w *workspace) tab(c *ui.Context, tabs ui.TabsParts, i int, n *note, act func(func())) {
+// tabList makes the tabs, one per document, of which the one shown
+// follows w.cur.
+func (w *workspace) tabList() {
+	t := ui.Current().Theme()
+	sel := ui.NewSignal(w.cur)
+	tabs := ui.TabsBase(sel)
+	els := make([]ui.Element, len(w.notes))
+	tabs.List.Style(s.Gap(t.Space(0.5)), s.Padding(t.Space(1), t.Space(1), 0)).Label("Open documents").Children(func() {
+		for i, n := range w.notes {
+			els[i] = w.tab(tabs, sel, i, n)
+		}
+	})
+	// A tab clicked, or chosen with the arrows, shows; the tab shown is
+	// chosen, and scrolled into view when it was just chosen.
+	ui.Watch(sel.Get, func(i, _ int) {
+		if i != w.cur && i >= 0 && i < len(w.notes) {
+			w.choose(w.notes[i])
+		}
+	})
+	ui.Watch(func() int { w.ver.Get(); return w.cur }, func(i, _ int) {
+		sel.Set(i)
+		if w.reveal && i >= 0 && i < len(els) {
+			w.reveal = false
+			els[i].ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
+	})
+}
+
+// tab makes the tab of n, the i-th: its name, and a button that closes
+// it, which shows a dot while it has unsaved changes. A middle click
+// closes it too, and its menu has the commands of Notepad++'s.
+func (w *workspace) tab(tabs *ui.TabsParts, sel *ui.Signal[int], i int, n *note) ui.Element {
+	c := ui.Current()
 	t := c.Theme()
-	on := i == w.cur
-	tip := n.path
-	if tip == "" {
-		tip = n.name + " (not saved)"
-	}
-	c.Key(n.id)
-	tab := tabs.Tab(i).Padding(t.Space(1.5), t.Space(1), t.Space(1.5), t.Space(3)).Gap(t.Space(1)).
-		AlignItems(ui.Center).Radius(t.Radius, t.Radius, 0, 0).Label(n.title()).Tooltip(tip)
-	hovered := tab.Hovered()
-	// Dragged, it goes where it is dropped: onto another tab, which it
-	// takes the place of, or out of the window.
-	tab.Drag(n)
-	over, isOver := ui.DragOver[*note](tab)
-	if v, ok := ui.Drop[*note](tab); ok && v != n {
-		act(func() { w.moveTab(v, w.indexOf(n)) })
-	}
-	if at, ok := tab.DragMissed(); ok {
-		act(func() { w.dragMissed(n, at) })
-	}
-	switch {
-	case isOver && over != n:
-		tab.Background(t.Accent.Alpha(0.18)).TextColor(t.Text)
-	case on:
-		tab.Background(t.Background).TextColor(t.Text)
-	case hovered:
-		tab.Background(t.SurfaceHover).TextColor(t.Text)
-	default:
-		tab.TextColor(t.TextMuted)
-	}
-	if on && w.reveal {
-		w.reveal = false
-		tab.ScrollIntoView()
-	}
-	if b, ok := tab.PressedButton(); ok && b == 2 {
-		act(func() { w.closeTab(n, nil) })
-	}
-	tab.ContextMenu(func(m *ui.Menu) {
-		others := slices.DeleteFunc(slices.Clone(w.notes), func(o *note) bool { return o == n })
-		right := slices.Clone(w.notes[min(i+1, len(w.notes)):])
-		if m.Item("Close").Chosen() {
-			act(func() { w.closeTab(n, nil) })
-		}
-		if m.Item("Close Others").Disabled(len(others) == 0).Chosen() {
-			act(func() { w.closeTabs(others) })
-		}
-		if m.Item("Close Tabs to the Right").Disabled(len(right) == 0).Chosen() {
-			act(func() { w.closeTabs(right) })
-		}
-		if m.Item("Close All").Chosen() {
-			act(func() { w.closeTabs(slices.Clone(w.notes)) })
-		}
-		m.Separator()
-		if m.Item("Move to New Window").Disabled(len(w.notes) < 2).Chosen() {
-			act(func() { w.moveToNewWindow(n) })
-		}
-		m.Separator()
-		if m.Item("Copy Full Path").Disabled(n.path == "").Chosen() {
-			c.Services().WriteClipboard(n.path)
-		}
-		if m.Item("Copy File Name").Chosen() {
-			c.Services().WriteClipboard(n.title())
-		}
-		if m.Item("Show in Folder").Disabled(n.path == "").Chosen() {
-			mygo.Shell.ShowItemInFolder(n.path)
-		}
-	})
+	hovered := ui.NewSignal(false)
+	over := ui.NewSignal(false) // another tab is dragged over it
+	on := func() bool { return sel.Get() == i }
+	title := func() string { n.ver.Get(); return n.title() }
+	tab := tabs.Tab().Key(n.id).Label(title).
+		Tooltip(func() string {
+			n.ver.Get()
+			if n.path == "" {
+				return n.name + " (not saved)"
+			}
+			return n.path
+		}).
+		Style(s.Direction(s.Horizontal), s.Padding(t.Space(1.5), t.Space(1), t.Space(1.5), t.Space(3)), s.Gap(t.Space(1)),
+			s.Align(s.Center), s.Radius(t.Radius, t.Radius, 0, 0),
+			s.Background(func() s.Color {
+				switch {
+				case over.Get():
+					return s.Palette.Accent.Alpha(0.18)
+				case on():
+					return s.Palette.Background
+				case hovered.Get():
+					return s.Palette.SurfaceHover
+				}
+				return s.Transparent
+			}),
+			s.TextColor(func() s.Color {
+				if over.Get() || on() || hovered.Get() {
+					return s.Palette.Text
+				}
+				return s.Palette.TextMuted
+			})).
+		OnHover(hovered.Set).
+		// Dragged, it goes where it is dropped: onto another tab, which it
+		// takes the place of, or out of the window.
+		Drag(n).
+		OnDragOver(func(v *note, in bool) { over.Set(in && v != n) }).
+		OnDrop(func(v *note, _ ui.Point) {
+			over.Set(false)
+			if v != n {
+				w.moveTab(v, w.indexOf(n))
+			}
+		}).
+		OnDragMissed(func(at ui.Point) { w.dragMissed(n, at) }).
+		OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerPress && ev.Button == 2 {
+				w.closeTab(n, nil)
+			}
+		}).
+		ContextMenu(func(m *ui.Menu) {
+			at := w.indexOf(n)
+			others := slices.DeleteFunc(slices.Clone(w.notes), func(o *note) bool { return o == n })
+			right := slices.Clone(w.notes[min(at+1, len(w.notes)):])
+			m.Item("Close").OnClick(func() { w.closeTab(n, nil) })
+			m.Item("Close Others").Disabled(len(others) == 0).OnClick(func() { w.closeTabs(others) })
+			m.Item("Close Tabs to the Right").Disabled(len(right) == 0).OnClick(func() { w.closeTabs(right) })
+			m.Item("Close All").OnClick(func() { w.closeTabs(slices.Clone(w.notes)) })
+			m.Separator()
+			m.Item("Move to New Window").Disabled(len(w.notes) < 2).OnClick(func() { w.moveToNewWindow(n) })
+			m.Separator()
+			m.Item("Copy Full Path").Disabled(n.path == "").OnClick(func() { c.WriteClipboard(n.path) })
+			m.Item("Copy File Name").OnClick(func() { c.WriteClipboard(n.title()) })
+			m.Item("Show in Folder").Disabled(n.path == "").OnClick(func() { mygo.Shell.ShowItemInFolder(n.path) })
+		})
 	tab.Children(func() {
-		ui.Text(c, n.title()).SingleLine().MaxWidth(t.Space(50))
-		closeButton := ui.ButtonBase(c.Key("close")).Size(t.Space(5), t.Space(5)).Center().Radius(t.Radius - 2).
-			Label("Close " + n.title()).Tooltip("Close (Ctrl+W)").KeepFocus()
-		if closeButton.Hovered() {
-			closeButton.Background(t.Border)
-		}
-		mark := "×"
-		if n.edited && !hovered {
-			mark = "●"
-		}
-		closeButton.Children(func() { ui.Text(c, mark).FontSize(t.FontSize - 1) })
-		if closeButton.Clicked() {
-			act(func() { w.closeTab(n, nil) })
-		}
+		ui.Text(title).Style(s.SingleLine(true), s.MaxWidth(t.Space(50)))
+		ui.ButtonBase().Key("close").Label(func() string { return "Close " + title() }).Tooltip("Close (Ctrl+W)").KeepFocus().
+			Style(s.Width(t.Space(5)), s.Height(t.Space(5)), s.Align(s.Center), s.Justify(s.Center), s.Radius(t.Radius-2),
+				s.Hover(s.Background(s.Palette.Border))).
+			Children(func() {
+				ui.Text(func() string {
+					n.ver.Get()
+					if n.edited && !hovered.Get() {
+						return "●"
+					}
+					return "×"
+				}).Style(s.FontSize(t.FontSize - 1))
+			}).
+			OnClick(func() { w.closeTab(n, nil) })
 	})
+	return tab
+}
+
+// windowTitle is what the window's title shows of the tab shown.
+type windowTitle struct {
+	name, path string
+	edited     bool
 }
 
 // syncWindow gives the window the name of the tab shown, marked while it
 // has unsaved changes, as Notepad and Notepad++ do.
-func (w *workspace) syncWindow(n *note) {
-	if w.win == nil || n == nil {
+func (w *workspace) syncWindow(n windowTitle) {
+	if w.win == nil || n.name == "" {
 		return
 	}
-	title := n.title()
+	title := n.name
 	if runtime.GOOS != "darwin" {
 		title += " - " + appName
 	}
