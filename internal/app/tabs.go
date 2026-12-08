@@ -38,6 +38,10 @@ type workspace struct {
 	g      *group          // the app's windows; see group()
 	closed bool            // its window closes, its tabs gone
 	bounds *mygo.Rectangle // where the session had its window
+	sticky bool            // the window is a sticky note (sticky.go)
+	pinned bool            // the window stays above other windows
+	normal *mygo.Rectangle // where it was before it became a sticky note
+	color  string          // the color of its sticky note; "" the theme's
 	root   ui.Element      // the window's content
 
 	// ver counts the changes of the tabs, which of them shows, and what
@@ -131,8 +135,13 @@ func (g *group) untitledTaken(name string) bool {
 	})
 }
 
-// newTab opens a tab with a new, untitled document.
+// newTab opens a tab with a new, untitled document; in a sticky note,
+// which shows one, a new sticky note.
 func (w *workspace) newTab() {
+	if w.sticky && len(w.notes) > 0 {
+		w.newStickyNote()
+		return
+	}
 	n := newNote("", untitledFile(), textfile.Stamp{})
 	n.name = w.untitledName()
 	w.add(n, false)
@@ -176,8 +185,13 @@ func (w *workspace) openRead(path string, f textfile.File, st textfile.Stamp, er
 	go addRecent(path)
 }
 
-// open opens files in tabs, reading them on a goroutine.
+// open opens files in tabs, reading them on a goroutine; from a sticky
+// note, as openInNote does.
 func (w *workspace) open(paths []string) {
+	if w.sticky {
+		w.openInNote(paths)
+		return
+	}
 	if w.win == nil {
 		w.openNow(paths)
 		return
@@ -586,13 +600,20 @@ func (w *workspace) view() {
 	// Files dropped anywhere on the window, from Explorer, Finder or a file
 	// manager, open in tabs.
 	fileOver := ui.NewSignal(false)
+	w.followLook()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&w.root).
 		OnScroll(w.wheelZoom).OnPinch(w.pinchZoom).
 		OnFileDrop(w.openDropped).OnFileDragOver(fileOver.Set).
 		Children(func() {
 			ui.Shortcut(ui.Ctrl, ui.KeyTab, func() { w.cycle(1) })
 			ui.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab, func() { w.cycle(-1) })
-			w.tabBar()
+			ui.DynamicOn(func() bool { w.ver.Get(); return w.sticky }, func(sticky bool) {
+				if sticky {
+					w.stickyBar()
+				} else {
+					w.tabBar()
+				}
+			})
 			ui.DynamicOn(func() *note { w.ver.Get(); return w.active() }, func(n *note) {
 				if n != nil {
 					ui.Column().Key("doc-"+n.id).Style(s.Grow(1), s.Width(s.Fill)).Children(n.view)
@@ -751,6 +772,7 @@ func (w *workspace) tab(tabs *ui.TabsParts, sel *ui.Signal[int], i int, n *note)
 			m.Item("Close All").OnClick(func() { w.closeTabs(slices.Clone(w.notes)) })
 			m.Separator()
 			m.Item("Move to New Window").Disabled(len(w.notes) < 2).OnClick(func() { w.moveToNewWindow(n) })
+			m.Item("Open as Sticky Note").OnClick(func() { w.stickyNote(n) })
 			m.Separator()
 			m.Item("Copy Full Path").Disabled(n.path == "").OnClick(func() { c.WriteClipboard(n.path) })
 			m.Item("Copy File Name").OnClick(func() { c.WriteClipboard(n.title()) })
@@ -789,7 +811,7 @@ func (w *workspace) syncWindow(n windowTitle) {
 	}
 	title := n.name
 	if runtime.GOOS != "darwin" {
-		title += " - " + Name
+		title += " - " + appName
 	}
 	if title != w.title {
 		w.title = title

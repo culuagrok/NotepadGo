@@ -58,6 +58,12 @@ type sessionWindow struct {
 	// Bounds is where the window was; the first window's own place is
 	// kept by the system (WindowOptions.StateKey).
 	Bounds *mygo.Rectangle `json:"bounds,omitempty"`
+	// Sticky tells that it was a sticky note, Pinned that it stayed above
+	// other windows.
+	Sticky bool `json:"sticky,omitempty"`
+	Pinned bool `json:"pinned,omitempty"`
+	// Color is the color of the note, "" for the theme's.
+	Color string `json:"color,omitempty"`
 }
 
 type sessionData struct {
@@ -215,7 +221,7 @@ func (g *group) snapshot() (sessionData, map[string]backup) {
 	d := sessionData{Version: 2, FontSize: g.fontSize, WordWrap: g.wrap}
 	texts := map[string]backup{}
 	for _, w := range g.windows {
-		var sw sessionWindow
+		sw := sessionWindow{Sticky: w.sticky, Pinned: w.pinned, Color: w.color}
 		for i, n := range w.notes {
 			if n.path == "" && n.text == "" {
 				continue // an empty untitled tab has nothing to keep
@@ -354,6 +360,12 @@ func (w *workspace) restore() {
 		if i > 0 {
 			dst = g.newWorkspace()
 			dst.bounds = sw.Bounds
+		} else if sw.Sticky {
+			dst.bounds = sw.Bounds // the system keeps the place of a window with tabs
+		}
+		dst.sticky, dst.pinned = sw.Sticky, sw.Pinned
+		if _, ok := noteColorByID(sw.Color); ok {
+			dst.color = sw.Color
 		}
 		for j, t := range sw.Tabs {
 			if t.Path != "" {

@@ -209,18 +209,22 @@ func (w *workspace) tearOut(n *note, pt mygo.Point) {
 		}
 		return
 	}
-	w.newWindowWith(n, &mygo.Point{X: pt.X - tearPointer.X, Y: pt.Y - tearPointer.Y})
+	w.newWindowWith(n, &mygo.Point{X: pt.X - tearPointer.X, Y: pt.Y - tearPointer.Y}, false)
 }
 
 // newWindowWith moves the tab of n to a new window, at pos, as large as
-// the window of w.
-func (w *workspace) newWindowWith(n *note, pos *mygo.Point) *workspace {
+// the window of w, or to a new sticky note.
+func (w *workspace) newWindowWith(n *note, pos *mygo.Point, sticky bool) *workspace {
 	g := w.group()
 	width, height := 0, 0
-	if w.win != nil {
+	if sticky {
+		width, height = stickyWidth, stickyHeight
+	} else if w.win != nil {
 		width, height = w.win.Size()
 	}
 	nw := g.newWorkspace()
+	nw.sticky = sticky
+	nw.color = w.noteColorOf()
 	w.detach(n)
 	nw.add(n, false)
 	g.focused = nw
@@ -234,7 +238,7 @@ func (w *workspace) newWindowWith(n *note, pos *mygo.Point) *workspace {
 // moveToNewWindow moves the tab of n to a new window, beside w's.
 func (w *workspace) moveToNewWindow(n *note) {
 	if len(w.notes) > 1 {
-		w.newWindowWith(n, w.cascade())
+		w.newWindowWith(n, w.cascade(), false)
 	}
 }
 
@@ -267,7 +271,8 @@ func (w *workspace) cascade() *mygo.Point {
 // coordinates.
 func (g *group) windowAt(pt mygo.Point, except *workspace) *workspace {
 	for _, o := range g.windows {
-		if o == except || o.win == nil || !o.win.IsVisible() || o.win.IsMinimized() {
+		// A sticky note shows one document and takes no tab.
+		if o == except || o.sticky || o.win == nil || !o.win.IsVisible() || o.win.IsMinimized() {
 			continue
 		}
 		b := o.win.Bounds()

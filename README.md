@@ -35,7 +35,8 @@ NotepadGo updates itself. It checks for a new version in the background and asks
 ### Out of your way
 - **Session snapshot**, as in Notepad++: quitting never asks you to save. The next launch reopens your tabs, unsaved text included.
 - Drag files onto the window to open them. Drag a tab out of the window to give it its own window.
-- Light and dark themes that follow the system, or switch them with Ctrl+Shift+D.
+- Light and dark themes that follow the system, or switch them with Ctrl+Shift+D. View > Theme also has Paper (warm, yellowed paper like an old book) and Mint, and three dark ones: Gray, Midnight and Coffee. Your choice is kept for the next launch.
+- Sticky notes: right-click a tab and choose Open as Sticky Note, or press Ctrl+Alt+N (View > Sticky Note), and the document becomes a small note with no title bar, menu bar, tabs or status bar, only a slim bar you drag it by. Give each note its own color (yellow, green, pink, purple, blue, orange, charcoal, or the theme's) with the drop button or a right-click on its bar. Click the pin to keep it on top of other windows (it turns red; Ctrl+Alt+T or View > Always on Top too). Ctrl+N in a note makes another note; a file opened from a note asks whether to open it in a new sticky note or in place of the note's document, Alt shows the menus, and the window button turns it back into a window. Notes come back, pinned or not, at the next launch.
 
 ## Keyboard shortcuts
 
@@ -54,6 +55,8 @@ NotepadGo updates itself. It checks for a new version in the background and asks
 | Zoom in / out / reset | Ctrl+= / Ctrl+- / Ctrl+0 |
 | Markdown preview | Ctrl+Shift+V |
 | Toggle light / dark | Ctrl+Shift+D |
+| Sticky note on / off | Ctrl+Alt+N |
+| Always on top | Ctrl+Alt+T |
 
 On macOS, use Cmd instead of Ctrl.
 
@@ -66,6 +69,7 @@ git clone https://github.com/culuagrok/NotepadGo.git
 cd NotepadGo
 go build .                 # a quick build for this machine
 go tool mygo build         # the app as it is released, in build/
+.\scripts\build-test.ps1     # "NotepadGo Test", in build-test/: its own settings and session, runs beside NotepadGo
 CGO_ENABLED=0 go test ./...
 ```
 

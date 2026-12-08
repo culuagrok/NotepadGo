@@ -181,6 +181,19 @@ func (n *note) view() {
 	})
 	n.body()
 	n.findPanelView()
+	// A sticky note shows only the text.
+	ui.Show(func() bool {
+		if n.ws == nil {
+			return true
+		}
+		n.ws.ver.Get()
+		return !n.ws.sticky
+	}, n.statusBar)
+}
+
+// statusBar makes the status bar of n: its length, selections, line
+// endings, encoding, whether it is saved, and the zoom.
+func (n *note) statusBar() {
 	muted := s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	ui.Row().Style(s.Padding(4, 10), s.Gap(16)).Children(func() {
 		ui.Text(func() string {

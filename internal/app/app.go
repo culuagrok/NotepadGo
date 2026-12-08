@@ -11,7 +11,9 @@
 // Endings, Close Tab, Close All Tabs and Exit, native file dialogs, the
 // file name and a "*" for unsaved changes in the title, a Save / Don't
 // Save / Cancel prompt before a tab with unsaved changes closes, View >
-// Theme (System, Light, Dark), and Help > About and Check for Updates (the
+// Theme (System, Light and Dark, and the app's own: Paper, Mint, Gray,
+// Midnight and Coffee; theme.go), View > Sticky Note and Always on Top
+// (sticky.go), and Help > About and Check for Updates (the
 // app also checks in the background, and asks before it installs an
 // update). A single instance runs: files opened while it does open in
 // its tabs.
@@ -20,9 +22,7 @@ package app
 import (
 	"log"
 	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/egoist/mygo"
@@ -32,53 +32,7 @@ import (
 	"notepad/internal/textfile"
 )
 
-// ---- Theme ----
-
-// themeFile is where the chosen appearance is kept, in PathUserData.
-func themeFile() string {
-	dir, err := mygo.App.Path(mygo.PathUserData)
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(dir, "theme.txt")
-}
-
-func loadTheme() mygo.ThemeSource {
-	if f := themeFile(); f != "" {
-		if b, err := os.ReadFile(f); err == nil {
-			switch s := mygo.ThemeSource(strings.TrimSpace(string(b))); s {
-			case mygo.ThemeLight, mygo.ThemeDark, mygo.ThemeSystem:
-				return s
-			}
-		}
-	}
-	return mygo.ThemeSystem
-}
-
-func saveTheme(s mygo.ThemeSource) {
-	if f := themeFile(); f != "" {
-		if err := os.WriteFile(f, []byte(s), 0o644); err != nil {
-			log.Println("saving theme:", err)
-		}
-	}
-}
-
 var menu *mygo.Menu
-
-// setTheme applies an appearance to every window, checks its menu item and
-// remembers it for the next launch.
-func setTheme(s mygo.ThemeSource) {
-	mygo.Theme.SetSource(s)
-	check("theme-"+string(s), true)
-	saveTheme(s)
-}
-
-func themeItem(label string, s mygo.ThemeSource, current mygo.ThemeSource) *mygo.MenuItem {
-	return &mygo.MenuItem{
-		ID: "theme-" + string(s), Label: label, Type: mygo.MenuItemRadio, Checked: s == current,
-		Click: func(*mygo.MenuItem, *mygo.Window) { setTheme(s) },
-	}
-}
 
 // ---- Encoding menu ----
 
@@ -95,6 +49,8 @@ func syncMenus(n *note) {
 	check("eol-"+n.lineEnding, true)
 	check("md-preview", n.preview)
 	check("word-wrap", n.ws.wraps(n))
+	check("sticky", n.ws.sticky)
+	check("on-top", n.ws.pinned)
 }
 
 // check checks or unchecks the menu item id, only when it is not so
@@ -211,7 +167,7 @@ func start() {
 // given, else where the session had it, else, for the first window, where
 // it was last.
 func showWindow(w *workspace, pos *mygo.Point, width, height int) {
-	opts := mygo.WindowOptions{Title: Name, Width: 900, Height: 640, Content: ui.View(w.view)}
+	opts := mygo.WindowOptions{Title: appName, Width: 900, Height: 640, Content: ui.View(w.view)}
 	switch {
 	case pos != nil:
 		opts.Position = pos
@@ -225,28 +181,56 @@ func showWindow(w *workspace, pos *mygo.Point, width, height int) {
 	if width > 0 && height > 0 {
 		opts.Width, opts.Height = width, height
 	}
-	w.win = mygo.NewWindow(opts)
-	w.win.OnFocus(func() {
+	// A sticky note has no title bar, its view drawing the bar that moves
+	// it, and its menu bar shows only while Alt or F10 opens it.
+	if w.sticky {
+		opts.StateKey = ""
+		opts.TitleBarStyle = mygo.TitleBarHidden
+		opts.HideWindowButtons = true
+		opts.AutoHideMenuBar = true
+		opts.MinWidth, opts.MinHeight = 180, 120
+	}
+	opts.AlwaysOnTop = w.pinned
+	win := mygo.NewWindow(opts)
+	w.win = win
+	// A window that becomes a sticky note, or a window again, is made
+	// anew (setSticky): the old one, closing, has nothing to do.
+	win.OnFocus(func() {
+		if w.win != win {
+			return
+		}
 		w.group().focused = w
 		w.checkDisk()
 		syncMenus(w.active())
 	})
 	// Closing the last window, as quitting does, keeps the tabs for the
 	// next launch; closing one of several closes its tabs.
-	w.win.OnClose(w.closing)
+	win.OnClose(func(e *mygo.CloseEvent) {
+		if w.win == win {
+			w.closing(e)
+		}
+	})
 }
 
 func Run() {
+	// A test build has settings, a session and a single instance of its
+	// own: PathUserData and the lock follow the app's name.
+	if testBuild {
+		mygo.App.SetName(appName)
+	}
 	// Files opened while NotepadGo runs open in its tabs.
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
 	// Checks for updates in the background a few seconds after launch and
 	// then daily, without blocking the UI; builds that cannot update
-	// themselves (development builds, package installs) never check.
-	mygo.Use(updater.Plugin)
+	// themselves (development builds, package installs) never check, nor
+	// does a test build.
+	if !testBuild {
+		mygo.Use(updater.Plugin)
+	}
 	current := loadTheme()
-	mygo.Theme.SetSource(current)
+	applyTheme(current)
 	setEnc, reopenEnc := encodingItems()
 	// command is a menu item acting on the workspace.
 	command := func(label, accel string, fn func(w *workspace)) *mygo.MenuItem {
@@ -282,11 +266,7 @@ func Run() {
 		findMenu(),
 		selectionMenu(),
 		{Label: "View", Submenu: []*mygo.MenuItem{
-			{Label: "Theme", Submenu: []*mygo.MenuItem{
-				themeItem("System", mygo.ThemeSystem, current),
-				themeItem("Light", mygo.ThemeLight, current),
-				themeItem("Dark", mygo.ThemeDark, current),
-			}},
+			{Label: "Theme", Submenu: themeMenu(current)},
 			{ID: "md-preview", Label: "Markdown Preview", Type: mygo.MenuItemCheckbox, Accelerator: "CmdOrCtrl+Shift+V",
 				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
 					if n := noteOf(win); n != nil {
@@ -300,11 +280,24 @@ func Run() {
 					}
 				}},
 			mygo.Separator(),
+			{ID: "sticky", Label: "Sticky Note", Type: mygo.MenuItemCheckbox, Accelerator: "CmdOrCtrl+Alt+N",
+				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+					if w := workspaceOf(win); w != nil {
+						w.setSticky(!w.sticky)
+					}
+				}},
+			{ID: "on-top", Label: "Always on Top", Type: mygo.MenuItemCheckbox, Accelerator: "CmdOrCtrl+Alt+T",
+				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+					if w := workspaceOf(win); w != nil {
+						w.setPinned(!w.pinned)
+					}
+				}},
+			mygo.Separator(),
 			{Label: "Toggle Light/Dark", Accelerator: "CmdOrCtrl+Shift+D", Click: func(*mygo.MenuItem, *mygo.Window) {
 				if mygo.Theme.IsDark() {
-					setTheme(mygo.ThemeLight)
+					setTheme("light")
 				} else {
-					setTheme(mygo.ThemeDark)
+					setTheme("dark")
 				}
 			}},
 			mygo.Separator(),

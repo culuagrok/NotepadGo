@@ -79,21 +79,30 @@ func (n *note) syncText() bool {
 // editorLook is what the editor of a note shows as the window and the
 // zoom have it.
 type editorLook struct {
-	size float32
-	wrap bool
-	path string
+	size  float32
+	wrap  bool
+	path  string
+	theme string // the look of View > Theme
+	// sticky tells that it shows in a sticky note: without line numbers,
+	// its lines wrapped.
+	sticky bool
 }
 
 // look is the editor's look for n now.
 func (n *note) look() editorLook {
-	return editorLook{n.ws.textSize(), n.ws.wraps(n), n.path}
+	return editorLook{n.ws.textSize(), n.ws.wraps(n), n.path, ui.Untrack(n.ws.codeLook), n.ws != nil && n.ws.sticky}
 }
 
 // applyLook gives n's editor its look: the zoom's size, word wrap and the
-// highlighting of its file.
+// highlighting of its file, in the colors of the look.
 func (n *note) applyLook(l editorLook) {
 	n.code.Font.Size = l.size
-	n.code.SoftWrap = l.wrap
+	n.code.SoftWrap = l.wrap || l.sticky
+	n.code.LineNumbers = editor.LineNumbersOn
+	if l.sticky {
+		n.code.LineNumbers = editor.LineNumbersOff
+	}
+	n.code.Theme = codeThemes[l.theme]
 	n.syncPath()
 }
 
@@ -110,7 +119,9 @@ func (n *note) editorPane() {
 		n.ver.Get()
 		if n.ws != nil {
 			n.ws.group().ver.Get()
+			n.ws.ver.Get() // a sticky note, or a window again
 		}
+		n.ws.codeLook()
 		return n.look()
 	}, func(l, prev editorLook) {
 		if l != prev {
@@ -123,8 +134,9 @@ func (n *note) editorPane() {
 // previewLook is what the Markdown preview of a note is made with: the
 // size of its text and the file whose folder it loads images from.
 type previewLook struct {
-	size float32
-	path string
+	size  float32
+	path  string
+	theme string // the look of View > Theme
 }
 
 // previewPane makes the Markdown preview of the text, made anew when the
@@ -136,12 +148,15 @@ func (n *note) previewPane() {
 		if n.ws != nil {
 			n.ws.group().ver.Get()
 		}
-		return previewLook{n.ws.previewTextSize(c.Theme().FontSize), n.path}
+		if n.ws != nil {
+			n.ws.ver.Get() // a note's color
+		}
+		return previewLook{n.ws.previewTextSize(c.Theme().FontSize), n.path, n.ws.codeLook()}
 	}, func(l previewLook) {
 		n.syncPath()
 		n.md.Theme = nil
-		if l.size != 0 {
-			n.md.Theme = &markdown.Theme{FontSize: l.size}
+		if code := previewCode[l.theme]; l.size != 0 || code != nil {
+			n.md.Theme = &markdown.Theme{FontSize: l.size, CodeColors: code}
 		}
 		ui.ScrollView().Key("preview").Style(s.Grow(1), s.Width(s.Fill), s.Padding(16, 24)).Children(func() {
 			markdown.View(func() string { n.ver.Get(); return n.text }, &n.md)
