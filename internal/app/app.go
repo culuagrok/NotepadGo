@@ -114,7 +114,7 @@ var pending struct {
 }
 
 // openFile opens a file the system asked to open: from Finder, the Dock or
-// Open Recent.
+// Open Recent, in a window with tabs (openFiles).
 func openFile(path string) {
 	w := workspaceOf(nil)
 	if w == nil || w.win == nil {
@@ -123,11 +123,13 @@ func openFile(path string) {
 		pending.Unlock()
 		return
 	}
-	w.open([]string{path})
+	w.group().openFiles([]string{path})
 }
 
-// start makes the windows of the session, the first with the files the
-// app was started with, or else an untitled document.
+// start makes the windows of the session, and opens the files the app
+// was started with in its first window with tabs, or a new one when the
+// session has only sticky notes; a window left with nothing shows an
+// untitled document.
 func start() {
 	g := newGroup(openSession())
 	g.show = showWindow
@@ -139,21 +141,30 @@ func start() {
 	paths := append(fileArgs(os.Args[1:], wd), pending.paths...)
 	pending.paths = nil
 	pending.Unlock()
-	w.openNow(paths)
-	if len(w.notes) == 0 {
-		w.newTab()
+	t := w
+	if len(paths) > 0 {
+		if t = g.desk(); t == nil {
+			t = g.newWorkspace() // made with the others below
+		}
+	}
+	t.openNow(paths)
+	if len(t.notes) == 0 {
+		t.newTab()
+	}
+	if t != w && len(w.notes) == 0 {
+		g.windows = slices.DeleteFunc(g.windows, func(o *workspace) bool { return o == w })
 	}
 	for _, o := range slices.Clone(g.windows) {
 		showWindow(o, nil, 0, 0)
 	}
-	g.focused = w
+	g.focus(t)
 	mygo.App.OnSecondInstance(func(args []string, wd string) {
 		t := g.target()
-		if t == nil {
-			return
-		}
 		if paths := fileArgs(args, wd); len(paths) > 0 {
-			t.open(paths)
+			t = g.openFiles(paths)
+		}
+		if t == nil || t.win == nil {
+			return
 		}
 		t.win.Show()
 		t.win.Focus()
@@ -200,7 +211,7 @@ func showWindow(w *workspace, pos *mygo.Point, width, height int) {
 		if w.win != win {
 			return
 		}
-		w.group().focused = w
+		w.group().focus(w)
 		w.checkDisk()
 		syncMenus(w.active())
 	})

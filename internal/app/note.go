@@ -58,6 +58,13 @@ type note struct {
 	post    func(func())       // runs a function on the main thread, once the editor shows
 	width   ui.Reader[ui.Size] // the size of the editor, as last laid out
 
+	// The editor shows in one window at a time, its state bound to the
+	// window it was made in: a window that comes to show n while another
+	// still does, as a tab moves to another window or a sticky note
+	// becomes a window again, waits until that one lets it go (body).
+	holder *byte              // the place that shows the editor; nil: none
+	freed  *ui.Signal[uint64] // counts the times a place let it go
+
 	// ver counts the changes of what the window shows of n: its name, its
 	// text, whether it is edited, its encoding and line ending, its preview.
 	// The bindings showing them read it (touchView).
@@ -68,7 +75,7 @@ type note struct {
 // document when path is "".
 func newNote(path string, f textfile.File, st textfile.Stamp) *note {
 	n := &note{id: newID(), path: path, saved: f, stamp: st, preview: isMarkdown(path),
-		ver: ui.NewSignal[uint64](0)}
+		ver: ui.NewSignal[uint64](0), freed: ui.NewSignal[uint64](0)}
 	n.text, n.encoding, n.lineEnding = f.Text, f.Encoding, f.EOL
 	n.code = newEditor(f.Text)
 	n.seen = n.code.Buffer.Version()

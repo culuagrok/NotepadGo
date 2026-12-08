@@ -16,7 +16,8 @@ import (
 // group is the app's windows and what they share. Main thread only.
 type group struct {
 	windows []*workspace
-	focused *workspace // the window last focused, where files open
+	focused *workspace // the window last focused, where menu commands go
+	clock   uint64     // counts the focusing of windows (focus)
 
 	session  *session // nil: nothing is kept
 	queued   bool     // a session snapshot is due
@@ -62,7 +63,14 @@ func (w *workspace) group() *group {
 	return w.g
 }
 
-// target returns the window that files open in: the one last focused.
+// focus records that w is the window last focused.
+func (g *group) focus(w *workspace) {
+	g.focused = w
+	g.clock++
+	w.focusedAt = g.clock
+}
+
+// target returns the window last focused.
 func (g *group) target() *workspace {
 	if g.focused != nil && slices.Contains(g.windows, g.focused) {
 		return g.focused
@@ -71,6 +79,44 @@ func (g *group) target() *workspace {
 		return g.windows[0]
 	}
 	return nil
+}
+
+// desk returns the window with tabs last focused, which files the system
+// opens open in, or nil when every window is a sticky note.
+func (g *group) desk() *workspace {
+	var d *workspace
+	for _, w := range g.windows {
+		if !w.sticky && !w.closed && (d == nil || w.focusedAt > d.focusedAt) {
+			d = w
+		}
+	}
+	return d
+}
+
+// newDesk opens a window with tabs, with an untitled document, which a
+// file opened takes the place of.
+func (g *group) newDesk() *workspace {
+	nw := g.newWorkspace()
+	nw.newTab()
+	g.focus(nw)
+	if g.show != nil {
+		g.show(nw, nil, 0, 0)
+	}
+	return nw
+}
+
+// openFiles opens files the system asked to open (Open With in
+// Explorer, a file given to another launch, Finder, Open Recent) in the
+// window with tabs last focused, or else in a new one, and returns it. A
+// sticky note shows one document: it opens files only from its own Open
+// and from files dropped on it.
+func (g *group) openFiles(paths []string) *workspace {
+	t := g.desk()
+	if t == nil {
+		t = g.newDesk()
+	}
+	t.open(paths)
+	return t
 }
 
 // workspaceOf returns the workspace of win, which a menu item acts on, or
@@ -164,7 +210,7 @@ func (w *workspace) moveTo(n *note, dst *workspace) {
 	}
 	w.detach(n)
 	dst.add(n, true)
-	dst.group().focused = dst
+	dst.group().focus(dst)
 	if dst.win != nil {
 		dst.win.Show()
 		dst.win.Focus()
@@ -227,7 +273,7 @@ func (w *workspace) newWindowWith(n *note, pos *mygo.Point, sticky bool) *worksp
 	nw.color = w.noteColorOf()
 	w.detach(n)
 	nw.add(n, false)
-	g.focused = nw
+	g.focus(nw)
 	if g.show != nil {
 		g.show(nw, pos, width, height)
 	}
@@ -251,7 +297,7 @@ func (w *workspace) newWindow() {
 	}
 	nw := g.newWorkspace()
 	nw.newTab()
-	g.focused = nw
+	g.focus(nw)
 	if g.show != nil {
 		g.show(nw, w.cascade(), width, height)
 	}

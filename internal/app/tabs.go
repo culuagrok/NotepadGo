@@ -44,6 +44,8 @@ type workspace struct {
 	color  string          // the color of its sticky note; "" the theme's
 	root   ui.Element      // the window's content
 
+	focusedAt uint64 // when it was last focused, as its group counts (focus)
+
 	// ver counts the changes of the tabs, which of them shows, and what
 	// the window shows of it, for the bindings that show them (redraw).
 	ver *ui.Signal[uint64]

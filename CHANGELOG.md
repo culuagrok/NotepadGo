@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A file opened from Explorer (Open With, or a double-click) opens in a tab of the window you last used, not in a sticky note that happened to be in front. With only sticky notes open, it opens in a new window.
+- Fixed a crash after turning a sticky note back into a window and then dragging its tab onto another window, or clicking elsewhere in it.
+
 ## 0.7.0
 
 - Markdown live preview, as in Obsidian: Ctrl+Shift+V (View > Markdown Preview) now shows the rendered document right in the editor, and you edit it there. Off the line you are on, the marks hide: headings show large, **bold**, *italic*, `code` and links show as they read, bullets as dots, quotes with a bar, and tasks as check boxes you click to tick. Tables, pictures and rules are drawn in place; click one, or move onto a line, to edit its Markdown. Markdown files open with it, and an untitled document reads as Markdown once it is on. It replaces the side-by-side preview.

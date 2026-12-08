@@ -118,7 +118,7 @@ func (w *workspace) noteWith(n *note) *workspace {
 	nw.sticky = true
 	nw.color = w.noteColorOf()
 	nw.add(n, false)
-	g.focused = nw
+	g.focus(nw)
 	if g.show != nil {
 		g.show(nw, w.cascade(), stickyWidth, stickyHeight)
 	}

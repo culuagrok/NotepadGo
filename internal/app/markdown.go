@@ -146,5 +146,31 @@ func (n *note) editorPane() {
 }
 
 // body makes the editor, which shows the Markdown live preview when it
-// is on (livepreview.go).
-func (n *note) body() { n.editorPane() }
+// is on (livepreview.go), once no other window shows it. The editor's
+// state keeps the window it was last made in, and lets it go as the
+// editor there goes: made in a second window first, as the first one
+// closes after, it would be left bound to no window, and the next change
+// of focus would crash the app. So a window shows n's editor only once
+// the one that showed it let it go.
+func (n *note) body() {
+	here := new(byte)
+	ui.DynamicOn(func() bool {
+		n.freed.Get()
+		return n.holder == nil || n.holder == here
+	}, func(mine bool) {
+		if !mine {
+			return
+		}
+		n.holder = here
+		// Registered before the editor is made, it runs after the
+		// editor's own cleanup: the window waiting for the editor makes
+		// it once this one let it go.
+		ui.OnCleanup(func() {
+			if n.holder == here {
+				n.holder = nil
+				n.freed.Update(inc)
+			}
+		})
+		n.editorPane()
+	})
+}
