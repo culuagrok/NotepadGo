@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"image/png"
@@ -7,6 +7,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"notepad/internal/textfile"
 )
 
 const sampleMarkdown = "# NotepadGo\n\nSome **bold**, *italic* and `code` text, with a [link](https://example.com).\n\n- one\n- two\n  - nested\n\n> A quote.\n\n| Column | Value |\n|---|---|\n| a | 1 |\n\n```go\nfunc main() {}\n```\n"
@@ -14,7 +16,7 @@ const sampleMarkdown = "# NotepadGo\n\nSome **bold**, *italic* and `code` text, 
 // The editor and the Markdown preview build side by side, and the preview
 // shows the text. NOTEPAD_SNAPSHOT=<file.png> saves the frame.
 func TestMarkdownPreviewView(t *testing.T) {
-	n := newNote("README.md", file{Text: sampleMarkdown, Encoding: defaultEncoding, EOL: "lf"}, stamp{})
+	n := newNote("README.md", textfile.File{Text: sampleMarkdown, Encoding: textfile.DefaultEncoding, EOL: "lf"}, textfile.Stamp{})
 	tt := ui.NewTester(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { n.body() })
 	}, 1000, 500)

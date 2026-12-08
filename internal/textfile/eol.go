@@ -1,45 +1,45 @@
-package main
+package textfile
 
 import (
 	"runtime"
 	"strings"
 )
 
-// lineEnding is one line ending offered in File > Line Endings.
-type lineEnding struct {
+// LineEnding is one line ending offered in File > Line Endings.
+type LineEnding struct {
 	ID    string // stable id, used for menu item IDs
 	Label string // menu label
 	Short string // status bar label
 	Seq   string // the characters that end a line
 }
 
-var lineEndings = []lineEnding{
+var LineEndings = []LineEnding{
 	{"crlf", "Windows (CR+LF)", "CR+LF", "\r\n"},
 	{"lf", "Unix (LF)", "LF", "\n"},
 	{"cr", "Classic Mac (CR)", "CR", "\r"},
 }
 
-// defaultLineEnding is the ending of a new document: the platform's.
-func defaultLineEnding() string {
+// DefaultLineEnding is the ending of a new document: the platform's.
+func DefaultLineEnding() string {
 	if runtime.GOOS == "windows" {
 		return "crlf"
 	}
 	return "lf"
 }
 
-func lineEndingByID(id string) lineEnding {
-	for _, e := range lineEndings {
+func LineEndingByID(id string) LineEnding {
+	for _, e := range LineEndings {
 		if e.ID == id {
 			return e
 		}
 	}
-	return lineEndingByID(defaultLineEnding())
+	return LineEndingByID(DefaultLineEnding())
 }
 
-// detectLineEnding returns the most common line ending in text (CR+LF, LF
+// DetectLineEnding returns the most common line ending in text (CR+LF, LF
 // or CR), like Notepad4's EditDetectEOLMode, and whether the text mixes
 // several. Text without a line break gets the default ending.
-func detectLineEnding(text string) (id string, mixed bool) {
+func DetectLineEnding(text string) (id string, mixed bool) {
 	var crlf, lf, cr int
 	for i := 0; i < len(text); i++ {
 		switch text[i] {
@@ -62,7 +62,7 @@ func detectLineEnding(text string) (id string, mixed bool) {
 	}
 	switch {
 	case kinds == 0:
-		return defaultLineEnding(), false
+		return DefaultLineEnding(), false
 	case crlf >= lf && crlf >= cr:
 		id = "crlf"
 	case lf >= cr:
@@ -73,9 +73,9 @@ func detectLineEnding(text string) (id string, mixed bool) {
 	return id, kinds > 1
 }
 
-// normalizeLineEndings turns every CR+LF, CR and LF in text into "\n", the
+// NormalizeLineEndings turns every CR+LF, CR and LF in text into "\n", the
 // form the editor keeps text in.
-func normalizeLineEndings(text string) string {
+func NormalizeLineEndings(text string) string {
 	if !strings.ContainsRune(text, '\r') {
 		return text
 	}
@@ -83,11 +83,11 @@ func normalizeLineEndings(text string) string {
 	return strings.ReplaceAll(text, "\r", "\n")
 }
 
-// applyLineEnding turns the "\n" line breaks of text into the ending id. Any
+// ApplyLineEnding turns the "\n" line breaks of text into the ending id. Any
 // other breaks are normalized first, so the result is never mixed.
-func applyLineEnding(text, id string) string {
-	text = normalizeLineEndings(text)
-	if seq := lineEndingByID(id).Seq; seq != "\n" {
+func ApplyLineEnding(text, id string) string {
+	text = NormalizeLineEndings(text)
+	if seq := LineEndingByID(id).Seq; seq != "\n" {
 		text = strings.ReplaceAll(text, "\n", seq)
 	}
 	return text

@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"image/png"
@@ -7,13 +7,15 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"notepad/internal/textfile"
 )
 
 // testNote returns the note of a file holding text, as it was read.
 func testNote(t *testing.T, path, text string) *note {
 	t.Helper()
-	f := file{Text: text, Encoding: defaultEncoding, EOL: "lf"}
-	st, err := storeFile(path, f)
+	f := textfile.File{Text: text, Encoding: textfile.DefaultEncoding, EOL: "lf"}
+	st, err := textfile.Store(path, f)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,11 +153,11 @@ func TestSession(t *testing.T) {
 	changed := testNote(t, filepath.Join(dir, "changed.txt"), "original\n")
 	changed.setText("my edit\n")
 	changed.setLineEnding("crlf")
-	untitled := newNote("", untitledFile(), stamp{})
+	untitled := newNote("", untitledFile(), textfile.Stamp{})
 	untitled.name = "Untitled 3"
 	untitled.setText("scratch notes")
 	untitled.updateEdited()
-	empty := newNote("", untitledFile(), stamp{})
+	empty := newNote("", untitledFile(), textfile.Stamp{})
 	empty.name = "Untitled 4"
 	for _, n := range []*note{saved, changed, untitled, empty} {
 		w.add(n, false)
@@ -196,7 +198,7 @@ func TestSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.remove(c)
-	b.saved, b.stamp = b.content(), stamp{}
+	b.saved, b.stamp = b.content(), textfile.Stamp{}
 	b.updateEdited()
 	r.saveSessionNow()
 	entries, err := os.ReadDir(r.group().session.backupDir())
@@ -217,28 +219,28 @@ func TestSession(t *testing.T) {
 // again.
 func TestStoreAndLoadFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "x.txt")
-	f := file{Text: "héllo\nwörld\n", Encoding: "utf-16le", EOL: "crlf"}
-	st, err := storeFile(path, f)
+	f := textfile.File{Text: "héllo\nwörld\n", Encoding: "utf-16le", EOL: "crlf"}
+	st, err := textfile.Store(path, f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, st2, err := loadFile(path, "")
+	got, st2, err := textfile.Load(path, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != f || st != st2 {
 		t.Fatalf("read back %+v %v, want %+v %v", got, st2, f, st)
 	}
-	if changedOnDisk(path, st) {
+	if textfile.ChangedOnDisk(path, st) {
 		t.Fatal("an unchanged file is changed")
 	}
 	if err := os.WriteFile(path, []byte("other"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if !changedOnDisk(path, st) {
+	if !textfile.ChangedOnDisk(path, st) {
 		t.Fatal("a changed file is not")
 	}
-	if changedOnDisk(filepath.Join(t.TempDir(), "gone.txt"), st) {
+	if textfile.ChangedOnDisk(filepath.Join(t.TempDir(), "gone.txt"), st) {
 		t.Fatal("a missing file is changed")
 	}
 }

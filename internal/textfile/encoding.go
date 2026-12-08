@@ -1,4 +1,4 @@
-package main
+package textfile
 
 import (
 	"bytes"
@@ -14,14 +14,14 @@ import (
 	"golang.org/x/text/encoding/unicode"
 )
 
-// textEncoding is one encoding offered in File > Encoding.
-type textEncoding struct {
+// Encoding is one encoding offered in File > Encoding.
+type Encoding struct {
 	ID    string // stable id, used for menu item IDs
 	Label string
 	Enc   encoding.Encoding
 }
 
-var encodings = []textEncoding{
+var Encodings = []Encoding{
 	{"utf-8", "UTF-8", unicode.UTF8},
 	{"utf-8-bom", "UTF-8 with BOM", unicode.UTF8BOM},
 	{"utf-16le", "UTF-16 LE", unicode.UTF16(unicode.LittleEndian, unicode.UseBOM)},
@@ -46,20 +46,20 @@ var encodings = []textEncoding{
 	{"euc-kr", "Korean (EUC-KR)", korean.EUCKR},
 }
 
-const defaultEncoding = "utf-8"
+const DefaultEncoding = "utf-8"
 
-func encodingByID(id string) textEncoding {
-	for _, e := range encodings {
+func EncodingByID(id string) Encoding {
+	for _, e := range Encodings {
 		if e.ID == id {
 			return e
 		}
 	}
-	return encodings[0]
+	return Encodings[0]
 }
 
-// detectEncoding guesses a file's encoding: a byte order mark, else UTF-8
+// DetectEncoding guesses a file's encoding: a byte order mark, else UTF-8
 // when the bytes are valid UTF-8, else Windows-1252.
-func detectEncoding(b []byte) string {
+func DetectEncoding(b []byte) string {
 	switch {
 	case bytes.HasPrefix(b, []byte{0xEF, 0xBB, 0xBF}):
 		return "utf-8-bom"
@@ -73,9 +73,9 @@ func detectEncoding(b []byte) string {
 	return "windows-1252"
 }
 
-// decodeText decodes b with the encoding id, dropping a byte order mark.
-func decodeText(b []byte, id string) (string, error) {
-	e := encodingByID(id)
+// DecodeText decodes b with the encoding id, dropping a byte order mark.
+func DecodeText(b []byte, id string) (string, error) {
+	e := EncodingByID(id)
 	// Decoders of the BOM-aware Unicode encodings remove the BOM; strip it
 	// for plain UTF-8 too.
 	if id == "utf-8" {
@@ -88,10 +88,10 @@ func decodeText(b []byte, id string) (string, error) {
 	return string(out), nil
 }
 
-// encodeText encodes s with the encoding id. Characters the encoding can't
+// EncodeText encodes s with the encoding id. Characters the encoding can't
 // represent make it fail rather than being silently replaced.
-func encodeText(s, id string) ([]byte, error) {
-	e := encodingByID(id)
+func EncodeText(s, id string) ([]byte, error) {
+	e := EncodingByID(id)
 	out, err := e.Enc.NewEncoder().Bytes([]byte(s))
 	if err != nil {
 		return nil, fmt.Errorf("the text has characters that %s can't represent; choose another encoding (e.g. UTF-8) in File > Encoding: %w", e.Label, err)

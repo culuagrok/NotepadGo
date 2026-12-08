@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"encoding/json"
@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+
+	"notepad/internal/textfile"
 )
 
 // The session keeps the tabs of the window, as Notepad++'s session
@@ -44,8 +46,8 @@ type sessionTab struct {
 	Edited bool `json:"edited,omitempty"`
 	// Stamp is the file's when it was last read or written: a file that
 	// changed since, under unsaved changes, comes back in conflict.
-	Stamp   stamp `json:"stamp"`
-	Preview bool  `json:"preview,omitempty"`
+	Stamp   textfile.Stamp `json:"stamp"`
+	Preview bool           `json:"preview,omitempty"`
 }
 
 // sessionWindow is a window as the session keeps it: its tabs, the one it
@@ -392,20 +394,20 @@ func (w *workspace) restoreTab(t sessionTab) *note {
 		if !hasText {
 			return nil
 		}
-		n = newNote("", untitledFile(), stamp{})
+		n = newNote("", untitledFile(), textfile.Stamp{})
 		n.name = t.Name
 		if n.name == "" || w.group().untitledTaken(t.Name) {
 			n.name = w.untitledName()
 		}
 	} else {
-		f, st, err := loadFile(t.Path, t.SavedEncoding)
+		f, st, err := textfile.Load(t.Path, t.SavedEncoding)
 		switch {
 		case err == nil:
 			n = newNote(t.Path, f, st)
 			n.conflict = hasText && st != t.Stamp
 		case hasText:
 			// The file is gone or can't be read: the text stays, unsaved.
-			n = newNote(t.Path, file{Encoding: encodingByID(t.SavedEncoding).ID, EOL: lineEndingByID(t.EOL).ID}, t.Stamp)
+			n = newNote(t.Path, textfile.File{Encoding: textfile.EncodingByID(t.SavedEncoding).ID, EOL: textfile.LineEndingByID(t.EOL).ID}, t.Stamp)
 			n.missing = errors.Is(err, fs.ErrNotExist)
 		default:
 			return nil
@@ -415,7 +417,7 @@ func (w *workspace) restoreTab(t sessionTab) *note {
 	n.preview = t.Preview
 	if hasText {
 		n.setText(text)
-		n.encoding, n.lineEnding = encodingByID(t.Encoding).ID, lineEndingByID(t.EOL).ID
+		n.encoding, n.lineEnding = textfile.EncodingByID(t.Encoding).ID, textfile.LineEndingByID(t.EOL).ID
 		s.wrote(n.id, n.rev)
 	}
 	n.updateEdited()

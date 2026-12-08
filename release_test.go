@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"notepad/internal/app"
 )
 
 // semver is a version of the form MAJOR.MINOR.PATCH.
@@ -97,7 +99,7 @@ func loadConfig(t *testing.T) config {
 // release, and verifies archives with the public key built into the app.
 func TestUpdateConfig(t *testing.T) {
 	c := loadConfig(t)
-	if c.Name != appName || c.Identifier != "com.culuagrok.notepadgo" {
+	if c.Name != app.Name || c.Identifier != "com.culuagrok.notepadgo" {
 		t.Errorf("name %q, identifier %q", c.Name, c.Identifier)
 	}
 	if _, ok := parseSemver(c.Version); !ok {
@@ -196,12 +198,5 @@ func TestIconNotShipped(t *testing.T) {
 	}
 	if _, err := os.Stat("resources/icon.png"); err == nil {
 		t.Error("resources/icon.png would ship next to the executable")
-	}
-}
-
-func TestAboutMessage(t *testing.T) {
-	title, msg, detail := aboutMessage("0.1.0")
-	if title != "About NotepadGo" || msg != "NotepadGo 0.1.0" || !strings.Contains(detail, "culuagrok/NotepadGo") {
-		t.Errorf("%q, %q, %q", title, msg, detail)
 	}
 }

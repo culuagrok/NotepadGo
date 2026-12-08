@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"github.com/egoist/mygo"
@@ -6,14 +6,15 @@ import (
 )
 
 const (
-	appName     = "NotepadGo"
+	// Name is the app's name, as mygo.json gives it.
+	Name        = "NotepadGo"
 	appSummary  = "A simple plain-text editor with encoding and line ending control."
 	appHomepage = "https://github.com/culuagrok/NotepadGo"
 )
 
 // aboutMessage returns the title, message and detail of the About dialog.
 func aboutMessage(version string) (title, message, detail string) {
-	return "About " + appName, appName + " " + version, appSummary + "\n" + appHomepage
+	return "About " + Name, Name + " " + version, appSummary + "\n" + appHomepage
 }
 
 // showAbout shows the About dialog without blocking the main thread.
@@ -29,7 +30,7 @@ func showAbout(win *mygo.Window) {
 // restart once the update is installed.
 func helpMenu() *mygo.MenuItem {
 	return &mygo.MenuItem{Label: "Help", Submenu: []*mygo.MenuItem{
-		{Label: "About " + appName, Click: func(_ *mygo.MenuItem, win *mygo.Window) { showAbout(win) }},
+		{Label: "About " + Name, Click: func(_ *mygo.MenuItem, win *mygo.Window) { showAbout(win) }},
 		updater.MenuItem(),
 	}}
 }

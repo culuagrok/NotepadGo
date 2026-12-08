@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"image/png"
@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"notepad/internal/textfile"
 )
 
 func TestReplacementFor(t *testing.T) {
@@ -35,7 +37,7 @@ func TestReplacementFor(t *testing.T) {
 // saves the frame.
 func TestFindPanel(t *testing.T) {
 	text := "name: Alice\nname: Bob\nage: 42\n"
-	n := newNote("", file{Text: text, Encoding: defaultEncoding, EOL: "lf"}, stamp{})
+	n := newNote("", textfile.File{Text: text, Encoding: textfile.DefaultEncoding, EOL: "lf"}, textfile.Stamp{})
 	tt := ui.NewTester(func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			n.editorPane()

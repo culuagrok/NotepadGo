@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"errors"
@@ -14,6 +14,8 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"notepad/internal/textfile"
 )
 
 // workspace is a window and its tabs, one per open document, as
@@ -131,7 +133,7 @@ func (g *group) untitledTaken(name string) bool {
 
 // newTab opens a tab with a new, untitled document.
 func (w *workspace) newTab() {
-	n := newNote("", untitledFile(), stamp{})
+	n := newNote("", untitledFile(), textfile.Stamp{})
 	n.name = w.untitledName()
 	w.add(n, false)
 }
@@ -157,7 +159,7 @@ func (w *workspace) openNote(path string) *note {
 
 // openRead shows the file read from path in a tab, or the tab that has it
 // already, in whichever window, or tells why it could not be read.
-func (w *workspace) openRead(path string, f file, st stamp, err error) {
+func (w *workspace) openRead(path string, f textfile.File, st textfile.Stamp, err error) {
 	if o, n := w.group().find(path); n != nil {
 		o.choose(n)
 		if o != w && o.win != nil {
@@ -182,7 +184,7 @@ func (w *workspace) open(paths []string) {
 	}
 	go func() {
 		for _, p := range paths {
-			f, st, err := loadFile(p, "")
+			f, st, err := textfile.Load(p, "")
 			w.later(func() { w.openRead(p, f, st, err) })
 		}
 	}()
@@ -198,7 +200,7 @@ func (w *workspace) openDropped(paths []string) {
 // openNow opens files in tabs before the window shows.
 func (w *workspace) openNow(paths []string) {
 	for _, p := range paths {
-		f, st, err := loadFile(p, "")
+		f, st, err := textfile.Load(p, "")
 		w.openRead(p, f, st, err)
 	}
 }
@@ -263,7 +265,7 @@ func (w *workspace) save(n *note, mode saveMode, done func(ok bool)) {
 				finish(false)
 				return
 			}
-		} else if mode != saveAnyway && (conflict || changedOnDisk(target, st)) {
+		} else if mode != saveAnyway && (conflict || textfile.ChangedOnDisk(target, st)) {
 			switch w.askOverwrite(name) {
 			case 0: // Overwrite
 			case 1: // Revert
@@ -276,7 +278,7 @@ func (w *workspace) save(n *note, mode saveMode, done func(ok bool)) {
 				return
 			}
 		}
-		newSt, err := storeFile(target, snap)
+		newSt, err := textfile.Store(target, snap)
 		if errors.Is(err, fs.ErrPermission) && mode != saveAs && w.askSaveElsewhere(filepath.Base(target)) {
 			w.later(func() { n.saving = false; w.save(n, saveAs, done) })
 			return
@@ -352,7 +354,7 @@ func (w *workspace) revertNow(n *note) {
 		return
 	}
 	go func() {
-		f, st, err := loadFile(path, id)
+		f, st, err := textfile.Load(path, id)
 		w.later(func() {
 			if n.path != path {
 				return
@@ -444,7 +446,7 @@ func (w *workspace) checkDisk() {
 	type probe struct {
 		n      *note
 		path   string
-		st     stamp
+		st     textfile.Stamp
 		edited bool
 		enc    string
 	}
@@ -458,12 +460,12 @@ func (w *workspace) checkDisk() {
 		for _, p := range probes {
 			info, err := os.Stat(p.path)
 			gone := errors.Is(err, fs.ErrNotExist)
-			changed := err == nil && stampOf(info) != p.st
-			var f file
-			var st stamp
+			changed := err == nil && textfile.StampOf(info) != p.st
+			var f textfile.File
+			var st textfile.Stamp
 			var rerr error
 			if changed && !p.edited {
-				f, st, rerr = loadFile(p.path, p.enc)
+				f, st, rerr = textfile.Load(p.path, p.enc)
 			}
 			w.later(func() {
 				n := p.n
@@ -787,7 +789,7 @@ func (w *workspace) syncWindow(n windowTitle) {
 	}
 	title := n.name
 	if runtime.GOOS != "darwin" {
-		title += " - " + appName
+		title += " - " + Name
 	}
 	if title != w.title {
 		w.title = title

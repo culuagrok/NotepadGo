@@ -1,4 +1,4 @@
-package main
+package app
 
 // Word wrap, as Notepad++'s View > Word Wrap: one setting for every tab
 // of every window,

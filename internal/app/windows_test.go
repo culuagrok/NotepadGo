@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"os"
@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"notepad/internal/textfile"
 )
 
 // dragTab drags the tab named name to (x, y) and lets it go there.
@@ -151,7 +153,7 @@ func TestSessionWindows(t *testing.T) {
 	w1, w2 := g.newWorkspace(), g.newWorkspace()
 	w1.add(testNote(t, filepath.Join(dir, "a.txt"), "a"), false)
 	w2.add(testNote(t, filepath.Join(dir, "b.txt"), "b"), false)
-	scratch := newNote("", untitledFile(), stamp{})
+	scratch := newNote("", untitledFile(), textfile.Stamp{})
 	scratch.name = "Untitled 1"
 	scratch.setText("scratch")
 	scratch.updateEdited()
