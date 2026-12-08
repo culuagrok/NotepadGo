@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - Markdown live preview, as in Obsidian: Ctrl+Shift+V (View > Markdown Preview) now shows the rendered document right in the editor, and you edit it there. Off the line you are on, the marks hide: headings show large, **bold**, *italic*, `code` and links show as they read, bullets as dots, quotes with a bar, and tasks as check boxes you click to tick. Tables, pictures and rules are drawn in place; click one, or move onto a line, to edit its Markdown. Markdown files open with it, and an untitled document reads as Markdown once it is on. It replaces the side-by-side preview.
 - Mermaid diagrams: a ```mermaid code block shows as its diagram, drawn by [Pele](https://pele.run) inside NotepadGo, with no browser or network, in light and dark themes.
