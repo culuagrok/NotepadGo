@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.1
 
 - The title bar no longer flashes when you switch tabs or open or focus a window.
 - Built on MyGo 1.0 (beta 6).
