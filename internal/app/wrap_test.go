@@ -39,7 +39,8 @@ func TestWordWrap(t *testing.T) {
 	}
 
 	w.choose(md)
-	w.toggleWrap() // off, Markdown too
+	md.togglePreview() // the live preview always wraps
+	w.toggleWrap()     // off, Markdown too
 	tt.Frame()
 	if md.code.SoftWrap || w.wraps(txt) {
 		t.Fatalf("after turning wrap off: Markdown %v, text %v", md.code.SoftWrap, w.wraps(txt))

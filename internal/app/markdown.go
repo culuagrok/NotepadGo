@@ -45,15 +45,24 @@ func (n *note) setText(text string) {
 	n.rev++
 }
 
+// language is what highlights n's text: its file's, or Markdown for an
+// untitled document in the live preview.
+func (n *note) language() *editor.Language {
+	if n.path == "" && n.preview {
+		return editor.LanguageFor("x.md")
+	}
+	return languageFor(n.path)
+}
+
 // syncPath follows the document's path: its highlighting, and the folder
-// the preview loads images from.
+// the live preview loads pictures from.
 func (n *note) syncPath() {
 	path := n.path
-	if path == n.shown && n.code.Buffer.Language() == languageFor(path) {
+	if path == n.shown && n.code.Buffer.Language() == n.language() {
 		return
 	}
 	n.shown = path
-	n.code.Buffer.SetLanguage(languageFor(path))
+	n.code.Buffer.SetLanguage(n.language())
 	n.md.LoadImage = nil
 	if path != "" {
 		n.md.LoadImage = markdown.FileImages(filepath.Dir(path))
@@ -86,20 +95,23 @@ type editorLook struct {
 	// sticky tells that it shows in a sticky note: without line numbers,
 	// its lines wrapped.
 	sticky bool
+	// live tells the Markdown live preview, which shows as a sticky note
+	// does.
+	live bool
 }
 
 // look is the editor's look for n now.
 func (n *note) look() editorLook {
-	return editorLook{n.ws.textSize(), n.ws.wraps(n), n.path, ui.Untrack(n.ws.codeLook), n.ws != nil && n.ws.sticky}
+	return editorLook{n.ws.textSize(), n.ws.wraps(n), n.path, ui.Untrack(n.ws.codeLook), n.ws != nil && n.ws.sticky, n.liveOn()}
 }
 
 // applyLook gives n's editor its look: the zoom's size, word wrap and the
 // highlighting of its file, in the colors of the look.
 func (n *note) applyLook(l editorLook) {
 	n.code.Font.Size = l.size
-	n.code.SoftWrap = l.wrap || l.sticky
+	n.code.SoftWrap = l.wrap || l.sticky || l.live
 	n.code.LineNumbers = editor.LineNumbersOn
-	if l.sticky {
+	if l.sticky || l.live {
 		n.code.LineNumbers = editor.LineNumbersOff
 	}
 	n.code.Theme = codeThemes[l.theme]
@@ -113,7 +125,9 @@ func (n *note) editorPane() {
 		n.code.OnInput = n.editorInput
 	}
 	n.applyLook(n.look())
-	editor.View(n.code).Key("editor").Style(s.Grow(1), s.Width(s.Fill)).AutoFocus()
+	ed := editor.View(n.code).Key("editor").Style(s.Grow(1), s.Width(s.Fill)).AutoFocus()
+	n.width = ed.Size()
+	n.livePreview()
 	ui.Watch(n.code.Version, func(uint64, uint64) { n.syncText() })
 	ui.Watch(func() editorLook {
 		n.ver.Get()
@@ -131,49 +145,6 @@ func (n *note) editorPane() {
 	})
 }
 
-// previewLook is what the Markdown preview of a note is made with: the
-// size of its text and the file whose folder it loads images from.
-type previewLook struct {
-	size  float32
-	path  string
-	theme string // the look of View > Theme
-}
-
-// previewPane makes the Markdown preview of the text, made anew when the
-// zoom or the file changes.
-func (n *note) previewPane() {
-	c := ui.Current()
-	ui.DynamicOn(func() previewLook {
-		n.ver.Get()
-		if n.ws != nil {
-			n.ws.group().ver.Get()
-		}
-		if n.ws != nil {
-			n.ws.ver.Get() // a note's color
-		}
-		return previewLook{n.ws.previewTextSize(c.Theme().FontSize), n.path, n.ws.codeLook()}
-	}, func(l previewLook) {
-		n.syncPath()
-		n.md.Theme = nil
-		if code := previewCode[l.theme]; l.size != 0 || code != nil {
-			n.md.Theme = &markdown.Theme{FontSize: l.size, CodeColors: code}
-		}
-		ui.ScrollView().Key("preview").Style(s.Grow(1), s.Width(s.Fill), s.Padding(16, 24)).Children(func() {
-			markdown.View(func() string { n.ver.Get(); return n.text }, &n.md)
-		})
-	})
-}
-
-// body makes the editor, beside the preview when it shows.
-func (n *note) body() {
-	ui.DynamicOn(func() bool { n.ver.Get(); return n.preview }, func(preview bool) {
-		if !preview {
-			n.editorPane()
-			return
-		}
-		ui.SplitPercent(n.split,
-			func() { ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(n.editorPane) },
-			func() { ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(n.previewPane) },
-		).Reset(50).Key("split").Style(s.Grow(1), s.Width(s.Fill))
-	})
-}
+// body makes the editor, which shows the Markdown live preview when it
+// is on (livepreview.go).
+func (n *note) body() { n.editorPane() }

@@ -1,12 +1,13 @@
 // NotepadGo is a plain-text editor in MyGo native UI with tabs, as
 // Notepad++ has them: one window holds every open document, each in a tab
-// with its own editor, undo history, find panel and Markdown preview
+// with its own editor, undo history, find panel and Markdown live preview
 // (tabs.go). The tabs, with whatever they hold unsaved, untitled ones
 // included, are kept as a session, backed up as they change (session.go),
 // so that quitting asks nothing and the next launch brings them back, as
 // Notepad++'s session snapshot does. It has syntax highlighting
-// (ui/editor), a Markdown preview beside the text (View > Markdown
-// Preview, Ctrl+Shift+V), a File menu with New Tab, Open, Open Recent,
+// (ui/editor), a Markdown live preview in the editor, as Obsidian's, with
+// Mermaid diagrams (View > Markdown Preview, Ctrl+Shift+V; livepreview.go),
+// a File menu with New Tab, Open, Open Recent,
 // Save, Save As, Save All, Revert, Encoding, Reopen with Encoding, Line
 // Endings, Close Tab, Close All Tabs and Exit, native file dialogs, the
 // file name and a "*" for unsaved changes in the title, a Save / Don't

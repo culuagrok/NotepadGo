@@ -20,11 +20,13 @@ NotepadGo updates itself. It checks for a new version in the background and asks
 
 ## Features
 
+![A Markdown file edited in the live preview, with a task list, a table and a colored Mermaid mind map drawn in place, beside yellow, pink and charcoal sticky notes](docs/features.png)
+
 ### Simple editing
 - **Tabs.** Every open file gets a tab, and each tab has its own undo history.
 - **Multiple selections**, as in Sublime Text: Ctrl+D adds the next match, Alt+click adds a caret, Alt+Shift+drag selects a column.
 - **Word wrap** (Alt+Z) and **zoom** (Ctrl + mouse wheel, Ctrl+= / Ctrl+-).
-- **Syntax highlighting** for about 40 formats (JSON, YAML, HTML, Go, Markdown and more), plus a live **Markdown preview** (Ctrl+Shift+V).
+- **Syntax highlighting** for about 40 formats (JSON, YAML, HTML, Go, Markdown and more), plus a **Markdown live preview** (Ctrl+Shift+V), as in Obsidian: the document shows rendered right in the editor and you edit it there, the Markdown of the line you are on showing to edit. Tables, pictures, check boxes and **Mermaid diagrams** (drawn by [Pele](https://pele.run)) show in place.
 - **Encodings and line endings**: detected when a file opens, and changeable from the File menu.
 
 ### Search and replace
@@ -53,7 +55,7 @@ NotepadGo updates itself. It checks for a new version in the background and asks
 | Split selection into lines | Ctrl+Shift+L |
 | Word wrap | Alt+Z |
 | Zoom in / out / reset | Ctrl+= / Ctrl+- / Ctrl+0 |
-| Markdown preview | Ctrl+Shift+V |
+| Markdown live preview | Ctrl+Shift+V |
 | Toggle light / dark | Ctrl+Shift+D |
 | Sticky note on / off | Ctrl+Alt+N |
 | Always on top | Ctrl+Alt+T |

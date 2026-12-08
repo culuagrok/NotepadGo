@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/markdown/parser"
 
 	"notepad/internal/textfile"
 )
@@ -51,9 +52,11 @@ type note struct {
 
 	find findPanel // the Find and Replace panel
 
-	preview bool                // the Markdown preview shows
-	split   *ui.Signal[float32] // the editor's share of the width, in percent
-	md      markdown.Options
+	preview bool               // the Markdown live preview shows
+	md      markdown.Options   // how the live preview draws tables and pictures
+	mdDoc   *parser.Document   // the text parsed, for the live preview
+	post    func(func())       // runs a function on the main thread, once the editor shows
+	width   ui.Reader[ui.Size] // the size of the editor, as last laid out
 
 	// ver counts the changes of what the window shows of n: its name, its
 	// text, whether it is edited, its encoding and line ending, its preview.
@@ -65,7 +68,7 @@ type note struct {
 // document when path is "".
 func newNote(path string, f textfile.File, st textfile.Stamp) *note {
 	n := &note{id: newID(), path: path, saved: f, stamp: st, preview: isMarkdown(path),
-		split: ui.NewSignal[float32](50), ver: ui.NewSignal[uint64](0)}
+		ver: ui.NewSignal[uint64](0)}
 	n.text, n.encoding, n.lineEnding = f.Text, f.Encoding, f.EOL
 	n.code = newEditor(f.Text)
 	n.seen = n.code.Buffer.Version()
@@ -153,7 +156,7 @@ func (n *note) reopenWithEncoding(id string) {
 	n.changed()
 }
 
-// togglePreview shows or hides the Markdown preview of n.
+// togglePreview turns the Markdown live preview of n on or off.
 func (n *note) togglePreview() {
 	n.preview = !n.preview
 	syncMenus(n)
