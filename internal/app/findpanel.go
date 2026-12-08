@@ -119,7 +119,7 @@ func (n *note) findPanelView() {
 
 // findPanel makes the panel of the find bar f.
 func (n *note) findPanel(f *editor.FindBar) {
-	t := ui.Current().Theme()
+	t := ui.Untrack(ui.Current().Theme)
 	regex := f.Regexp()
 	// The editor replaces with what was typed, as Sublime Text reads it.
 	ui.Watch(func() string { return replacementFor(n.find.replace.Get(), regex.Get()) },

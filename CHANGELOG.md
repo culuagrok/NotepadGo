@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The title bar no longer flashes when you switch tabs or open or focus a window.
+- Built on MyGo 1.0 (beta 6).
+
 ## 0.5.0
 
 - Built on MyGo 1.0 (beta 4), whose interface updates only what changes rather than drawing the whole window again: typing lays out and paints just the line you type in, and the tabs, title and status bar follow your edits without rebuilding the rest.

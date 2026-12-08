@@ -69,9 +69,7 @@ var menu *mygo.Menu
 // remembers it for the next launch.
 func setTheme(s mygo.ThemeSource) {
 	mygo.Theme.SetSource(s)
-	if it := menu.ItemByID("theme-" + string(s)); it != nil {
-		it.SetChecked(true)
-	}
+	check("theme-"+string(s), true)
 	saveTheme(s)
 }
 
@@ -93,17 +91,23 @@ func syncMenus(n *note) {
 	if menu == nil || n == nil {
 		return
 	}
-	if it := menu.ItemByID("enc-" + n.encoding); it != nil {
-		it.SetChecked(true)
+	check("enc-"+n.encoding, true)
+	check("eol-"+n.lineEnding, true)
+	check("md-preview", n.preview)
+	check("word-wrap", n.ws.wraps(n))
+}
+
+// check checks or unchecks the menu item id, only when it is not so
+// already. Every change of an item redraws the menu bar of every window,
+// and on Windows the title bar with it, once per item of its radio group:
+// setting them all anew at each change of tab or window made the title
+// bars flash.
+func check(id string, v bool) {
+	if menu == nil {
+		return
 	}
-	if it := menu.ItemByID("eol-" + n.lineEnding); it != nil {
-		it.SetChecked(true)
-	}
-	if it := menu.ItemByID("md-preview"); it != nil {
-		it.SetChecked(n.preview)
-	}
-	if it := menu.ItemByID("word-wrap"); it != nil {
-		it.SetChecked(n.ws.wraps(n))
+	if it := menu.ItemByID(id); it != nil && it.IsChecked() != v {
+		it.SetChecked(v)
 	}
 }
 

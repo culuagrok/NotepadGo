@@ -620,7 +620,7 @@ func (w *workspace) view() {
 // dropHint covers the window while files are dragged over it, to tell
 // that dropping them opens them.
 func dropHint() {
-	t := ui.Current().Theme()
+	t := ui.Untrack(ui.Current().Theme)
 	ui.Column().Key("drop-hint").Style(s.Position(s.Absolute), s.Top(0), s.Right(0), s.Bottom(0), s.Left(0), s.Align(s.Center), s.Justify(s.Center),
 		s.Background(s.Palette.Accent.Alpha(0.08)), s.BorderWidth(2), s.BorderColor(s.Palette.Accent)).Children(func() {
 		ui.Text("Drop to open").Style(s.FontSize(t.FontSize+2), s.TextColor(s.Palette.AccentText), s.Background(s.Palette.Accent),
@@ -640,7 +640,7 @@ func (w *workspace) tabIDs() string {
 
 // tabBar makes the row of tabs and the button that adds one.
 func (w *workspace) tabBar() {
-	t := ui.Current().Theme()
+	t := ui.Untrack(ui.Current().Theme)
 	// A tab dropped past the others goes last.
 	ui.Row().Key("tab-bar").Style(s.Width(s.Fill), s.Align(s.Center), s.Background(s.Palette.Surface)).
 		OnDrop(func(n *note, _ ui.Point) { w.moveTab(n, len(w.notes)-1) }).
@@ -662,7 +662,7 @@ func (w *workspace) tabBar() {
 // tabList makes the tabs, one per document, of which the one shown
 // follows w.cur.
 func (w *workspace) tabList() {
-	t := ui.Current().Theme()
+	t := ui.Untrack(ui.Current().Theme)
 	sel := ui.NewSignal(w.cur)
 	tabs := ui.TabsBase(sel)
 	els := make([]ui.Element, len(w.notes))
@@ -692,7 +692,7 @@ func (w *workspace) tabList() {
 // closes it too, and its menu has the commands of Notepad++'s.
 func (w *workspace) tab(tabs *ui.TabsParts, sel *ui.Signal[int], i int, n *note) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := ui.Untrack(c.Theme)
 	hovered := ui.NewSignal(false)
 	over := ui.NewSignal(false) // another tab is dragged over it
 	on := func() bool { return sel.Get() == i }
