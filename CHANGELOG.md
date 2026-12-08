@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- New themes in View > Theme: Paper, warm yellowed paper like an old book, and Mint, both light, and Gray, Midnight and Coffee, which are dark. Paper and Coffee color code in warm inks too, and your choice is kept for the next launch.
+- Sticky notes: right-click a tab and choose Open as Sticky Note, or press Ctrl+Alt+N (View > Sticky Note), and the document becomes a small note with no title bar, menu bar, tabs or status bar, only a slim bar to drag it by. Alt still shows the menus, and the window button on the bar turns it back into a window.
+- Click the pin on a note's bar to keep it above other windows: it turns red. Ctrl+Alt+T (View > Always on Top) does the same, for windows too.
+- Each note can have its own color: yellow, green, pink, purple, blue, orange, charcoal, or the theme's. Pick it with the drop button on the bar, or right-click the bar.
+- Ctrl+N in a note makes another note. Opening a file from a note asks whether it opens in a new sticky note or in place of the note's document, unless the note is empty.
+- Notes come back at the next launch where they were, in their colors, pinned or not.
+
 ## 0.5.1
 
 - The title bar no longer flashes when you switch tabs or open or focus a window.
