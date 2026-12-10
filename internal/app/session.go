@@ -76,6 +76,10 @@ type sessionData struct {
 	FontSize float32 `json:"fontSize,omitempty"`
 	// WordWrap is View > Word Wrap, absent until it is first toggled.
 	WordWrap *bool `json:"wordWrap,omitempty"`
+	// Outline is View > Outline, absent until it is first toggled, and
+	// OutlineWidth its width, absent while it is the first one.
+	Outline      *bool   `json:"outline,omitempty"`
+	OutlineWidth float32 `json:"outlineWidth,omitempty"`
 }
 
 // backup is the text of a tab with unsaved changes, and its rev.
@@ -218,7 +222,10 @@ func (g *group) touch() {
 
 // snapshot is the session as the windows are now.
 func (g *group) snapshot() (sessionData, map[string]backup) {
-	d := sessionData{Version: 2, FontSize: g.fontSize, WordWrap: g.wrap}
+	d := sessionData{Version: 2, FontSize: g.fontSize, WordWrap: g.wrap, Outline: g.outline}
+	if wd := g.outlineWidth.Peek(); wd != outlineWidth {
+		d.OutlineWidth = wd
+	}
 	texts := map[string]backup{}
 	for _, w := range g.windows {
 		sw := sessionWindow{Sticky: w.sticky, Pinned: w.pinned, Color: w.color}
@@ -351,6 +358,10 @@ func (w *workspace) restore() {
 		g.fontSize = min(max(d.FontSize, minTextSize), maxTextSize)
 	}
 	g.wrap = d.WordWrap
+	g.outline = d.Outline
+	if d.OutlineWidth != 0 {
+		g.outlineWidth.Set(min(max(d.OutlineWidth, outlineMinWidth), outlineMaxWidth))
+	}
 	windows := d.Windows
 	if len(windows) == 0 && len(d.Tabs) > 0 {
 		windows = []sessionWindow{{Active: d.Active, Tabs: d.Tabs}} // version 1

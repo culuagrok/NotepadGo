@@ -2,7 +2,9 @@
 
 ## Unreleased
 
+- Outline: a Markdown document shows its headings in a column at the right of the window, indented by level, with the section you are in marked. Click one to jump to it, and drag its left edge to make it wider or narrower (a double click puts it back). View > Outline (Ctrl+Shift+O), or the × at its top, hides or shows it in every window, and the next launch keeps your choice and its width.
 - A file opened from Explorer (Open With, or a double-click) opens in a tab of the window you last used, not in a sticky note that happened to be in front. With only sticky notes open, it opens in a new window.
+- Closing the last window with tabs, while sticky notes are open, now quits as File > Exit does, asking nothing: your tabs, untitled ones too, and your notes come back at the next launch. Before, it asked to save each untitled document.
 - Fixed a crash after turning a sticky note back into a window and then dragging its tab onto another window, or clicking elsewhere in it.
 
 ## 0.7.0

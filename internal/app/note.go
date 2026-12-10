@@ -189,7 +189,8 @@ func (n *note) view() {
 			})
 		})
 	})
-	n.body()
+	// The editor, and the outline at its right.
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(n.docView)
 	n.findPanelView()
 	// A sticky note shows only the text.
 	ui.Show(func() bool {

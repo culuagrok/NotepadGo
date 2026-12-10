@@ -13,7 +13,8 @@
 // file name and a "*" for unsaved changes in the title, a Save / Don't
 // Save / Cancel prompt before a tab with unsaved changes closes, View >
 // Theme (System, Light and Dark, and the app's own: Paper, Mint, Gray,
-// Midnight and Coffee; theme.go), View > Sticky Note and Always on Top
+// Midnight and Coffee; theme.go), View > Outline, the headings of a
+// Markdown document at the right, to jump to (outline.go), View > Sticky Note and Always on Top
 // (sticky.go), and Help > About and Check for Updates (the
 // app also checks in the background, and asks before it installs an
 // update). A single instance runs: files opened while it does open in
@@ -50,6 +51,7 @@ func syncMenus(n *note) {
 	check("eol-"+n.lineEnding, true)
 	check("md-preview", n.preview)
 	check("word-wrap", n.ws.wraps(n))
+	check("outline", n.ws.group().outlineOn())
 	check("sticky", n.ws.sticky)
 	check("on-top", n.ws.pinned)
 }
@@ -133,6 +135,7 @@ func openFile(path string) {
 func start() {
 	g := newGroup(openSession())
 	g.show = showWindow
+	g.quit = mygo.App.Quit
 	notepad = g
 	w := g.newWorkspace()
 	w.restore()
@@ -289,6 +292,12 @@ func Run() {
 				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
 					if w := workspaceOf(win); w != nil {
 						w.toggleWrap()
+					}
+				}},
+			{ID: "outline", Label: "Outline", Type: mygo.MenuItemCheckbox, Accelerator: "CmdOrCtrl+Shift+O", Checked: true,
+				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+					if w := workspaceOf(win); w != nil {
+						w.toggleOutline()
 					}
 				}},
 			mygo.Separator(),

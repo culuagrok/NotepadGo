@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -114,5 +115,38 @@ func TestSystemOpensInWindowWithTabs(t *testing.T) {
 	}
 	if g2.desk() != nw {
 		t.Fatal("the new window is not the one files open in next")
+	}
+}
+
+// Closing the last window with tabs, while sticky notes are open, quits
+// as File > Exit does, asking nothing, the untitled documents kept for the
+// next launch; closing one of two windows with tabs, or a note, closes
+// it, asking to save what it holds unsaved.
+func TestCloseLastWindowWithTabsQuits(t *testing.T) {
+	g := newGroup(nil)
+	quits := 0
+	g.quit = func() { quits++ }
+	desk, note := g.newWorkspace(), g.newWorkspace()
+	desk.newTab()
+	desk.active().code.Buffer.Reset("unsaved")
+	desk.active().syncText()
+	note.sticky = true
+	note.newTab()
+	var e mygo.CloseEvent
+	desk.closing(&e)
+	if quits != 1 || !e.DefaultPrevented() || len(g.windows) != 2 || len(desk.notes) != 1 {
+		t.Fatalf("closing the last window with tabs: %d quits, %d windows, %d tabs", quits, len(g.windows), len(desk.notes))
+	}
+	other := g.newWorkspace()
+	other.newTab()
+	var e2 mygo.CloseEvent
+	other.closing(&e2)
+	if quits != 1 || !other.closed || len(g.windows) != 2 {
+		t.Fatalf("closing one of two windows with tabs: %d quits, closed %v", quits, other.closed)
+	}
+	var e3 mygo.CloseEvent
+	note.closing(&e3)
+	if quits != 1 || !note.closed {
+		t.Fatalf("closing a sticky note: %d quits, closed %v", quits, note.closed)
 	}
 }

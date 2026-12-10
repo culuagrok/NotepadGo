@@ -26,8 +26,12 @@ type group struct {
 	discard  bool     // quit without keeping unsaved changes
 
 	wrap       *bool   // View > Word Wrap for every tab; nil: Markdown only
+	outline    *bool   // View > Outline for every window; nil: on
 	fontSize   float32 // the size of the text the zoom gives; 0: the default
 	zoomScroll float32 // a precise scroll with Ctrl held, short of a step
+
+	// outlineWidth is how wide the outline is, in every window.
+	outlineWidth *ui.Signal[float32]
 
 	// ver counts the changes of what every window shows alike, the zoom
 	// and word wrap, for the bindings that show them (redraw).
@@ -36,12 +40,16 @@ type group struct {
 	// show makes the window of w, at pos when not nil, width by height
 	// when not zero. Nil in tests, which make no windows.
 	show func(w *workspace, pos *mygo.Point, width, height int)
+	// quit quits the app, as File > Exit does. Nil in tests.
+	quit func()
 }
 
 // notepad is the group of the app's windows. Main thread only.
 var notepad *group
 
-func newGroup(s *session) *group { return &group{session: s, ver: ui.NewSignal[uint64](0)} }
+func newGroup(s *session) *group {
+	return &group{session: s, ver: ui.NewSignal[uint64](0), outlineWidth: ui.NewSignal[float32](outlineWidth)}
+}
 
 // newWorkspace adds a workspace to g, without its window yet.
 func (g *group) newWorkspace() *workspace {
@@ -330,19 +338,31 @@ func (g *group) windowAt(pt mygo.Point, except *workspace) *workspace {
 }
 
 // closing decides whether the window may close. Quitting, or closing the
-// last window, which quits, keeps the tabs for the next launch; closing
-// one of several windows closes its tabs, asking first to save what they
-// hold unsaved, as closing them one by one does.
+// last window, which quits, keeps the tabs for the next launch; so does
+// closing the last window with tabs while sticky notes are open, which
+// quits as File > Exit does, the notes kept too. Closing one of several
+// windows with tabs, or a sticky note, closes its tabs, asking first to
+// save what they hold unsaved, as closing them one by one does.
 func (w *workspace) closing(e *mygo.CloseEvent) {
 	g := w.group()
 	switch {
 	case w.closed || g.quitting:
+	case len(g.windows) > 1 && !w.sticky && !g.otherDesk(w):
+		e.PreventDefault()
+		if g.quit != nil {
+			g.quit()
+		}
 	case len(g.windows) > 1:
 		e.PreventDefault()
 		w.closeWindow()
 	default:
 		g.keep(e, w)
 	}
+}
+
+// otherDesk reports whether a window with tabs other than w is open.
+func (g *group) otherDesk(w *workspace) bool {
+	return slices.ContainsFunc(g.windows, func(o *workspace) bool { return o != w && !o.sticky && !o.closed })
 }
 
 // closeWindow closes the tabs of w, one after the other, then its window,
