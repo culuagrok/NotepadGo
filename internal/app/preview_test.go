@@ -46,13 +46,8 @@ func TestMarkdownLivePreview(t *testing.T) {
 	if n.code.LineNumbers != editor.LineNumbersOff || !n.code.SoftWrap {
 		t.Error("the live preview shows line numbers, or does not wrap")
 	}
-	// The diagram draws off the main thread.
-	deadline := time.Now().Add(10 * time.Second)
-	for !tt.HasText("Mermaid diagram") && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
-		tt.Frame()
-	}
-	for _, want := range []string{"Not done", "Done", "Column", "Mermaid diagram"} {
+	waitForDiagram(t, tt)
+	for _, want := range []string{"Not done", "Done", "Column"} {
 		if !tt.HasText(want) {
 			t.Errorf("the live preview lacks %q: %q", want, tt.Texts())
 		}
@@ -85,6 +80,20 @@ func TestMarkdownLivePreview(t *testing.T) {
 	if n.code.LineNumbers != editor.LineNumbersOn {
 		t.Error("no line numbers once the live preview is off")
 	}
+}
+
+// The loading placeholder also contains "Mermaid diagram". Wait for
+// the exact label on the rendered image before checking or capturing it.
+func waitForDiagram(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); !tt.HasExactText("Mermaid diagram"); {
+		if time.Now().After(deadline) {
+			t.Fatalf("Mermaid diagram did not load: %q", tt.Texts())
+		}
+		time.Sleep(20 * time.Millisecond)
+		tt.Frame()
+	}
+	tt.Frame()
 }
 
 // A click on a table drawn in place puts the caret in it, which shows
