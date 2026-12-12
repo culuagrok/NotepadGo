@@ -2,6 +2,7 @@ package app
 
 import (
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -43,9 +44,17 @@ func (w *workspace) palettes() {
 		list = w.commands(openFiles, openFonts)
 		commands.Open.Set(true)
 	})
-	command.Palette(commands, func() []command.Item { return list.items }, func(id string) {
+	command.Palette(commands, func() []command.Item {
+		if commands.Query.Get() == "" {
+			return list.idle
+		}
+		return list.items
+	}, func(id string) {
 		i, err := strconv.Atoi(id)
 		if err == nil && i >= 0 && i < len(list.run) {
+			g := w.group()
+			g.recentCommands.remember(list.items[i].Title)
+			g.touch()
 			list.run[i]()
 		}
 	})
@@ -58,7 +67,47 @@ func (w *workspace) palettes() {
 
 type actions struct {
 	items []command.Item
+	idle  []command.Item // empty query, with recent commands first
 	run   []func()
+}
+
+// Palette IDs are indexes into the actions available in this window.
+// Remember command names instead, never indexes or closures from old tabs.
+type recentCommands [3]string
+
+func (r *recentCommands) remember(title string) {
+	i := slices.Index(r[:], title)
+	if i < 0 {
+		i = len(r) - 1
+	}
+	copy(r[1:], r[:i])
+	r[0] = title
+}
+
+func (r recentCommands) first(items []command.Item) []command.Item {
+	if r == (recentCommands{}) {
+		return items
+	}
+	// Move existing rows so that Enter and clicks still use their original
+	// IDs. Skip actions unavailable here, e.g. colors outside a sticky note.
+	rows := slices.Clone(items)
+	next := 0
+	for _, title := range r {
+		if title == "" {
+			continue
+		}
+		for i := next; i < len(rows); i++ {
+			if rows[i].Title == title {
+				item := rows[i]
+				item.Detail = "Recent · " + item.Detail
+				copy(rows[next+1:i+1], rows[next:i])
+				rows[next] = item
+				next++
+				break
+			}
+		}
+	}
+	return rows
 }
 
 func (a *actions) add(title, detail, keywords string, key ui.KeyShortcut, run func()) {
@@ -146,6 +195,7 @@ func (w *workspace) commands(openFiles, openFonts func()) actions {
 		a.add("Toggle Full Screen", "Window", "", ui.KeyShortcut{}, w.win.ToggleFullScreen)
 		a.add("Quit "+appName, "File", "exit", ui.KeyShortcut{}, mygo.App.Quit)
 	}
+	a.idle = w.group().recentCommands.first(a.items)
 	return a
 }
 

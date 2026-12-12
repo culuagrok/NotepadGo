@@ -77,6 +77,7 @@ type sessionData struct {
 	// sticky appearance means both window types had the same settings.
 	editorAppearance
 	StickyAppearance *editorAppearance `json:"stickyAppearance,omitempty"`
+	RecentCommands   recentCommands    `json:"recentCommands,omitzero"`
 	// WordWrap is View > Word Wrap, absent until it is first toggled.
 	WordWrap *bool `json:"wordWrap,omitempty"`
 	// Outline is View > Outline, absent until it is first toggled, and
@@ -241,6 +242,7 @@ func (a editorAppearance) normalized() editorAppearance {
 // snapshot is the session as the windows are now.
 func (g *group) snapshot() (sessionData, map[string]backup) {
 	d := sessionData{Version: 2, editorAppearance: g.normal.forSession(), WordWrap: g.wrap, Outline: g.outline}
+	d.RecentCommands = g.recentCommands
 	if g.sticky != g.normal {
 		sticky := g.sticky.forSession()
 		d.StickyAppearance = &sticky
@@ -377,6 +379,7 @@ func (w *workspace) restore() {
 		return
 	}
 	g.normal = d.editorAppearance.normalized()
+	g.recentCommands = d.RecentCommands
 	g.sticky = g.normal
 	if d.StickyAppearance != nil {
 		g.sticky = d.StickyAppearance.normalized()

@@ -148,6 +148,90 @@ func TestCommandPalette(t *testing.T) {
 	}
 }
 
+func TestRecentCommands(t *testing.T) {
+	dir := t.TempDir()
+	g := newGroup(newSession(filepath.Join(dir, "session")))
+	w := g.newWorkspace()
+	w.add(testNote(t, filepath.Join(dir, "first.txt"), "first"), false)
+	tt := ui.NewTester(w.view, 900, 520)
+	defer tt.Close()
+	tt.Frame()
+	for _, query := range []string{"single selection", "reset font", "select all", "paper mode", "select all"} {
+		runPalette(t, tt, query)
+	}
+	want := recentCommands{"Select All", "Paper Mode", "Reset Font"}
+	if g.recentCommands != want {
+		t.Fatalf("after repeat: %q, want %q", g.recentCommands, want)
+	}
+	w.add(testNote(t, filepath.Join(dir, "second.txt"), "second"), false)
+	tt.Frame()
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyP)
+	tt.Frame()
+	y := float32(-1)
+	for _, title := range []string{"Select All", "Paper Mode", "Reset Font", "Quick Open…"} {
+		box, ok := tt.Find(title)
+		if !ok || box.Y <= y {
+			t.Fatalf("wrong order at %q: %q", title, tt.Texts())
+		}
+		y = box.Y
+	}
+	if !tt.HasText("Recent · ") {
+		t.Fatal("missing recent labels")
+	}
+	tt.Type("paper")
+	tt.Frame()
+	if !tt.HasText("Paper Mode") || tt.HasText("Recent · ") {
+		t.Fatalf("search did not return to the full list: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if g.recentCommands != want {
+		t.Fatal("cancelling a search changed history")
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyP)
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if got := w.active().code.SelectedText(); got != "second" {
+		t.Fatalf("Enter should select the current tab's text, got %q", got)
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyP)
+	tt.Frame()
+	if err := tt.Click("Paper Mode"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	want = recentCommands{"Paper Mode", "Select All", "Reset Font"}
+	if !w.active().paper || g.recentCommands != want {
+		t.Fatalf("clicked recent command: paper=%v, history=%q", w.active().paper, g.recentCommands)
+	}
+	if err := w.saveSessionNow(); err != nil {
+		t.Fatal(err)
+	}
+	r := newGroup(g.session)
+	r.newWorkspace().restore()
+	if r.recentCommands != want {
+		t.Fatalf("restored history: %q", r.recentCommands)
+	}
+}
+
+func TestRecentCommandsSkipUnavailable(t *testing.T) {
+	tt, n := editing(t, "item")
+	defer tt.Close()
+	g := n.ws.group()
+	g.recentCommands = recentCommands{"Note Color · Pink", "Select All", "Unknown"}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyP)
+	tt.Frame()
+	if tt.HasText("Note Color · Pink") || tt.HasText("Unknown") {
+		t.Fatal("unavailable commands shown")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if n.code.SelectedText() != "item" {
+		t.Fatal("Enter did not run the first available command")
+	}
+}
+
 func TestQuickOpen(t *testing.T) {
 	dir := t.TempDir()
 	w := newGroup(nil).newWorkspace()

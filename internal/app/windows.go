@@ -50,6 +50,7 @@ type group struct {
 	wrap           *bool // View > Word Wrap for every tab; nil: Markdown only
 	outline        *bool // View > Outline for every window; nil: on
 	normal, sticky editorAppearance
+	recentCommands recentCommands
 
 	// outlineWidth is how wide the outline is, in every window.
 	outlineWidth *ui.Signal[float32]
