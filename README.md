@@ -29,6 +29,32 @@ NotepadGo updates itself. It checks for a new version in the background and asks
 - **Syntax highlighting** for about 40 formats (JSON, YAML, HTML, Go, Markdown and more), plus a **Markdown live preview** (Ctrl+Shift+V), as in Obsidian: the document shows rendered right in the editor and you edit it there, the Markdown of the line you are on showing to edit. Tables, pictures, check boxes and **Mermaid diagrams** (drawn by [Pele](https://pele.run)) show in place.
 - **Encodings and line endings**: detected when a file opens, and changeable from the File menu.
 
+### Command palette and Quick Open
+
+Press **Ctrl+Shift+P** and type part of a command name. Use ↑ and ↓ to choose, Enter to run, or Esc to cancel. On macOS use Command in place of Ctrl.
+
+- Search **Selection** for multi-cursor actions or **Window** to manage windows. macOS also keeps its native Window menu.
+- **Change Font** searches installed font families. Type `mono` to find monospaced fonts. The choice applies to every window and survives a restart. **Reset Font** restores the editor default.
+- **Ctrl+P** searches filenames and paths across open windows, recent files, and the current file's folder and subfolders. Type a few letters in order, such as `rme` for `README.md`. Selecting an open document switches to its tab. The folder search skips dot folders, `node_modules`, symlinks and volume roots, and stops at 10,000 results.
+- Try **Sort Lines**, **Unique Lines**, **Uppercase**, **Snake Case**, **Trim Trailing Whitespace**, **Tabs → Spaces** or **Spaces → Tabs**. Tab conversion uses four-column stops.
+- Search **Height**, **Alphabetic**, **Katakana** or **Hiragana** for width and kana conversions. For example, **Full Height → Half Height** changes `Ａ１ ひらがな` to `A1 ﾋﾗｶﾞﾅ`, and **Half Height Katakana → Full Katakana** changes `ｶﾞ` to `ガ`. Width, kana and tab conversions act on each selection, or the whole document when nothing is selected. Ctrl+Z undoes the changes together.
+
+### Japanese encodings and binary decoding
+
+Search **SJIS** in the palette or use the shortcuts below. The editor displays Unicode. When the source needs decoding, the command processes the selected text or the entire document. The target encoding applies to the **whole file** on the next save. Check the status bar and use **Save As** to keep the original. Automatic detection can confuse EUC-JP and Shift_JIS, so choose the source explicitly if you know it.
+
+| Convert to Shift_JIS | Shortcut | Convert from Shift_JIS | Shortcut |
+| --- | --- | --- | --- |
+| Automatic | Alt+F12 | | |
+| E-Mail (JIS, including MIME headers) | Alt+F11 | JIS (ISO-2022-JP) | Shift+Alt+F11 |
+| EUC-JP | Alt+F10 | EUC-JP | Shift+Alt+F10 |
+| UTF-16 LE | Alt+F9 | | |
+| UTF-16 BE | Palette only | | |
+| UTF-8 | Alt+F8 | UTF-8 | Shift+Alt+F8 |
+| UTF-7 | Alt+F7 | UTF-7 | Shift+Alt+F7 |
+
+**Base64 Decode and Save** (Alt+F6) and **uudecode and Save** (Alt+F5) decode the selection or whole document and ask where to save the resulting bytes. The source text stays unchanged.
+
 ### Search and replace
 - A find panel at the bottom of the window (Ctrl+F) with **regex**, **match case**, **whole word** and **in selection**, and a live match count.
 - **Replace** (Ctrl+H) and **Replace All** in a single undo step. Regex replacements accept `\1` or `$1` for groups.
@@ -53,6 +79,7 @@ NotepadGo updates itself. It checks for a new version in the background and asks
 | Go to line | Ctrl+G |
 | Add next match to selection | Ctrl+D |
 | Split selection into lines | Ctrl+Shift+L |
+| Minimize window | Ctrl+M |
 | Word wrap | Alt+Z |
 | Zoom in / out / reset | Ctrl+= / Ctrl+- / Ctrl+0 |
 | Markdown live preview | Ctrl+Shift+V |
