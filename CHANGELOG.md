@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
 - Press Ctrl+Shift+P to run commands by name. The palette remembers your last three commands across restarts. Press Enter to repeat the most recent one. Selection and window actions are available from the palette, keeping the menu bar compact.
 - Press Ctrl+P to search open tabs, recent files and nearby folders. Quick Open switches to the right window when a file is already open.
