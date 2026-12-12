@@ -24,6 +24,7 @@ package app
 import (
 	"log"
 	"os"
+	"runtime"
 	"slices"
 	"sync"
 
@@ -47,7 +48,15 @@ func syncMenus(n *note) {
 	if menu == nil || n == nil {
 		return
 	}
-	check("enc-"+n.encoding, true)
+	// Some save formats are palette-only, so a previous menu choice may
+	// need to be cleared without checking a new radio item.
+	if menu.ItemByID("enc-"+n.encoding) == nil {
+		for _, enc := range textfile.Encodings {
+			check("enc-"+enc.ID, false)
+		}
+	} else {
+		check("enc-"+n.encoding, true)
+	}
 	check("eol-"+n.lineEnding, true)
 	check("md-preview", n.preview)
 	check("word-wrap", n.ws.wraps(n))
@@ -246,6 +255,16 @@ func Run() {
 	}
 	current := loadTheme()
 	applyTheme(current)
+	menu = mygo.NewMenu(append(appMenuItems(current), helpMenu()))
+	mygo.App.SetMenu(menu)
+	mygo.App.OnOpenFile(openFile)
+	mygo.App.WhenReady(start)
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func appMenuItems(current string) []*mygo.MenuItem {
 	setEnc, reopenEnc := encodingItems()
 	// command is a menu item acting on the workspace.
 	command := func(label, accel string, fn func(w *workspace)) *mygo.MenuItem {
@@ -255,7 +274,7 @@ func Run() {
 			}
 		}}
 	}
-	menu = mygo.NewMenu([]*mygo.MenuItem{
+	items := []*mygo.MenuItem{
 		{Role: mygo.RoleAppMenu},
 		{Label: "File", Submenu: []*mygo.MenuItem{
 			command("New Tab", "CmdOrCtrl+N", (*workspace).newTab),
@@ -279,7 +298,6 @@ func Run() {
 		}},
 		{Role: mygo.RoleEditMenu},
 		findMenu(),
-		selectionMenu(),
 		{Label: "View", Submenu: []*mygo.MenuItem{
 			{Label: "Theme", Submenu: themeMenu(current)},
 			{ID: "md-preview", Label: "Markdown Preview", Type: mygo.MenuItemCheckbox, Accelerator: "CmdOrCtrl+Shift+V",
@@ -333,13 +351,9 @@ func Run() {
 			command("Next Tab", "CmdOrCtrl+PageDown", func(w *workspace) { w.cycle(1) }),
 			command("Previous Tab", "CmdOrCtrl+PageUp", func(w *workspace) { w.cycle(-1) }),
 		}},
-		{Role: mygo.RoleWindowMenu},
-		helpMenu(),
-	})
-	mygo.App.SetMenu(menu)
-	mygo.App.OnOpenFile(openFile)
-	mygo.App.WhenReady(start)
-	if err := mygo.App.Run(); err != nil {
-		log.Fatal(err)
 	}
+	if runtime.GOOS == "darwin" {
+		items = append(items, &mygo.MenuItem{Role: mygo.RoleWindowMenu})
+	}
+	return items
 }

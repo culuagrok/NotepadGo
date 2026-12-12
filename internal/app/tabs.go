@@ -184,7 +184,9 @@ func (w *workspace) openRead(path string, f textfile.File, st textfile.Stamp, er
 		return
 	}
 	w.add(newNote(path, f, st), true)
-	go addRecent(path)
+	if w.win != nil || w.group().show != nil {
+		go addRecent(path)
+	}
 }
 
 // open opens files in tabs, reading them on a goroutine; from a sticky
@@ -607,6 +609,7 @@ func (w *workspace) view() {
 		OnScroll(w.wheelZoom).OnPinch(w.pinchZoom).
 		OnFileDrop(w.openDropped).OnFileDragOver(fileOver.Set).
 		Children(func() {
+			w.palettes()
 			ui.Shortcut(ui.Ctrl, ui.KeyTab, func() { w.cycle(1) })
 			ui.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab, func() { w.cycle(-1) })
 			ui.DynamicOn(func() bool { w.ver.Get(); return w.sticky }, func(sticky bool) {
@@ -765,20 +768,13 @@ func (w *workspace) tab(tabs *ui.TabsParts, sel *ui.Signal[int], i int, n *note)
 			}
 		}).
 		ContextMenu(func(m *ui.Menu) {
-			at := w.indexOf(n)
-			others := slices.DeleteFunc(slices.Clone(w.notes), func(o *note) bool { return o == n })
-			right := slices.Clone(w.notes[min(at+1, len(w.notes)):])
-			m.Item("Close").OnClick(func() { w.closeTab(n, nil) })
-			m.Item("Close Others").Disabled(len(others) == 0).OnClick(func() { w.closeTabs(others) })
-			m.Item("Close Tabs to the Right").Disabled(len(right) == 0).OnClick(func() { w.closeTabs(right) })
-			m.Item("Close All").OnClick(func() { w.closeTabs(slices.Clone(w.notes)) })
-			m.Separator()
-			m.Item("Move to New Window").Disabled(len(w.notes) < 2).OnClick(func() { w.moveToNewWindow(n) })
-			m.Item("Open as Sticky Note").OnClick(func() { w.stickyNote(n) })
-			m.Separator()
-			m.Item("Copy Full Path").Disabled(n.path == "").OnClick(func() { c.WriteClipboard(n.path) })
-			m.Item("Copy File Name").OnClick(func() { c.WriteClipboard(n.title()) })
-			m.Item("Show in Folder").Disabled(n.path == "").OnClick(func() { mygo.Shell.ShowItemInFolder(n.path) })
+			for _, act := range w.tabActions(n, c) {
+				if act.name == "" {
+					m.Separator()
+					continue
+				}
+				m.Item(act.name).Disabled(act.disabled).OnClick(act.run)
+			}
 		})
 	tab.Children(func() {
 		ui.Text(title).Style(s.SingleLine(true), s.MaxWidth(t.Space(50)))
@@ -797,6 +793,35 @@ func (w *workspace) tab(tabs *ui.TabsParts, sel *ui.Signal[int], i int, n *note)
 			OnClick(func() { w.closeTab(n, nil) })
 	})
 	return tab
+}
+
+type tabAction struct {
+	name     string
+	disabled bool
+	run      func()
+}
+
+func (w *workspace) tabActions(n *note, c *ui.Context) []tabAction {
+	at := w.indexOf(n)
+	return []tabAction{
+		{"Close", false, func() { w.closeTab(n, nil) }},
+		{"Close Others", len(w.notes) < 2, func() {
+			w.closeTabs(slices.DeleteFunc(slices.Clone(w.notes), func(o *note) bool { return o == n }))
+		}},
+		{"Close Tabs to the Right", at+1 >= len(w.notes), func() {
+			if i := w.indexOf(n); i >= 0 {
+				w.closeTabs(slices.Clone(w.notes[i+1:]))
+			}
+		}},
+		{"Close All", false, func() { w.closeTabs(slices.Clone(w.notes)) }},
+		{},
+		{"Move to New Window", len(w.notes) < 2, func() { w.moveToNewWindow(n) }},
+		{"Open as Sticky Note", false, func() { w.stickyNote(n) }},
+		{},
+		{"Copy Full Path", n.path == "", func() { c.WriteClipboard(n.path) }},
+		{"Copy File Name", false, func() { c.WriteClipboard(n.title()) }},
+		{"Show in Folder", n.path == "", func() { mygo.Shell.ShowItemInFolder(n.path) }},
+	}
 }
 
 // windowTitle is what the window's title shows of the tab shown.

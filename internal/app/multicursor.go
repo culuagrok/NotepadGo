@@ -3,7 +3,6 @@ package app
 import (
 	"slices"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -13,12 +12,14 @@ import (
 // Ctrl+Shift+L splits the selections into lines, Ctrl+Alt+Up and Down add
 // a caret above and below, Alt+F3 selects every occurrence, Ctrl+U undoes
 // the last change of the selections, Alt+click adds a caret and
-// Alt+Shift+drag selects a column; Escape goes back to one. The Selection
-// menu has them, and the status bar counts the selections.
+// Alt+Shift+drag selects a column; Escape goes back to one. The command
+// palette lists the actions and the status bar counts the selections.
 
 // selectionBindings are the editor's bindings NotepadGo changes, as
 // Sublime Text has them.
 var selectionBindings = []editor.Binding{
+	// Leave Alt+F5 to uudecode instead of the editor's diff navigation.
+	{Mods: ui.Alt, Key: ui.KeyF5, Command: editor.NoCommand},
 	{Mods: ui.Cmd | ui.Shift, Key: ui.KeyL, Command: editor.SplitSelectionIntoLines},
 }
 
@@ -90,40 +91,15 @@ func (n *note) singleSelection() {
 	n.code.SetSelections(n.code.Selection())
 }
 
-// selectionMenu is Sublime Text's Selection menu.
-func selectionMenu() *mygo.MenuItem {
-	do := func(label, accel string, fn func(n *note)) *mygo.MenuItem {
-		return &mygo.MenuItem{Label: label, Accelerator: accel, Click: func(_ *mygo.MenuItem, win *mygo.Window) {
-			if n := noteOf(win); n != nil {
-				fn(n)
-				n.ws.redraw()
-			}
-		}}
-	}
-	run := func(label, accel string, cmd editor.Command) *mygo.MenuItem {
-		return do(label, accel, func(n *note) { n.code.Run(cmd) })
-	}
-	// The second key of a chord of Ctrl+K comes to the menu item of its
-	// shortcut.
-	chorded := func(label, accel string, key ui.Key, cmd editor.Command) *mygo.MenuItem {
-		return do(label, accel, func(n *note) {
-			if !n.chord(ui.Cmd, key) {
-				n.code.Run(cmd)
-			}
-		})
-	}
-	return &mygo.MenuItem{Label: "Selection", Submenu: []*mygo.MenuItem{
-		run("Split into Lines", "CmdOrCtrl+Shift+L", editor.SplitSelectionIntoLines),
-		run("Add Previous Line", "CmdOrCtrl+Alt+Up", editor.AddCursorAbove),
-		run("Add Next Line", "CmdOrCtrl+Alt+Down", editor.AddCursorBelow),
-		do("Single Selection", "", (*note).singleSelection),
-		mygo.Separator(),
-		chorded("Expand Selection to Line", "CmdOrCtrl+L", ui.KeyL, editor.SelectLine),
-		chorded("Quick Add Next", "CmdOrCtrl+D", ui.KeyD, editor.SelectNext),
-		do("Quick Skip Next (Ctrl+K, Ctrl+D)", "", (*note).skipNext),
-		run("Select All Occurrences", "", editor.SelectAllMatches),
-		mygo.Separator(),
-		run("Soft Undo", "CmdOrCtrl+U", editor.UndoSelection),
-		run("Soft Redo", "CmdOrCtrl+Shift+U", editor.RedoSelection),
-	}}
+// Use the familiar selection names in the palette, with shortcuts from
+// the editor's actual bindings.
+var selectionTitles = map[editor.Command]string{
+	editor.SplitSelectionIntoLines: "Split into Lines",
+	editor.AddCursorAbove:          "Add Previous Line",
+	editor.AddCursorBelow:          "Add Next Line",
+	editor.SelectLine:              "Expand Selection to Line",
+	editor.SelectNext:              "Quick Add Next",
+	editor.SelectAllMatches:        "Select All Occurrences",
+	editor.UndoSelection:           "Soft Undo",
+	editor.RedoSelection:           "Soft Redo",
 }

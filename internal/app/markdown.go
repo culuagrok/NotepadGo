@@ -88,10 +88,11 @@ func (n *note) syncText() bool {
 // editorLook is what the editor of a note shows as the window and the
 // zoom have it.
 type editorLook struct {
-	size  float32
-	wrap  bool
-	path  string
-	theme string // the look of View > Theme
+	family string
+	size   float32
+	wrap   bool
+	path   string
+	theme  string // the look of View > Theme
 	// sticky tells that it shows in a sticky note: without line numbers,
 	// its lines wrapped.
 	sticky bool
@@ -102,13 +103,21 @@ type editorLook struct {
 
 // look is the editor's look for n now.
 func (n *note) look() editorLook {
-	return editorLook{n.ws.textSize(), n.ws.wraps(n), n.path, ui.Untrack(n.ws.codeLook), n.ws != nil && n.ws.sticky, n.liveOn()}
+	var family string
+	if n.ws != nil {
+		family = n.ws.group().fontFamily
+	}
+	return editorLook{
+		family: family, size: n.ws.textSize(), wrap: n.ws.wraps(n), path: n.path,
+		theme: ui.Untrack(n.ws.codeLook), sticky: n.ws != nil && n.ws.sticky, live: n.liveOn(),
+	}
 }
 
 // applyLook gives n's editor its look: the zoom's size, word wrap and the
 // highlighting of its file, in the colors of the look.
 func (n *note) applyLook(l editorLook) {
 	n.code.Font.Size = l.size
+	n.code.Font.Family = l.family
 	n.code.SoftWrap = l.wrap || l.sticky || l.live
 	n.code.LineNumbers = editor.LineNumbersOn
 	if l.sticky || l.live {

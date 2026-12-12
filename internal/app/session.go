@@ -73,7 +73,8 @@ type sessionData struct {
 	Active int          `json:"active,omitempty"`
 	Tabs   []sessionTab `json:"tabs,omitempty"`
 	// FontSize is the size of the text the zoom gives; 0 is the default.
-	FontSize float32 `json:"fontSize,omitempty"`
+	FontSize   float32 `json:"fontSize,omitempty"`
+	FontFamily string  `json:"fontFamily,omitempty"`
 	// WordWrap is View > Word Wrap, absent until it is first toggled.
 	WordWrap *bool `json:"wordWrap,omitempty"`
 	// Outline is View > Outline, absent until it is first toggled, and
@@ -222,7 +223,7 @@ func (g *group) touch() {
 
 // snapshot is the session as the windows are now.
 func (g *group) snapshot() (sessionData, map[string]backup) {
-	d := sessionData{Version: 2, FontSize: g.fontSize, WordWrap: g.wrap, Outline: g.outline}
+	d := sessionData{Version: 2, FontSize: g.fontSize, FontFamily: g.fontFamily, WordWrap: g.wrap, Outline: g.outline}
 	if wd := g.outlineWidth.Peek(); wd != outlineWidth {
 		d.OutlineWidth = wd
 	}
@@ -354,6 +355,7 @@ func (w *workspace) restore() {
 		log.Println("session:", err)
 		return
 	}
+	g.fontFamily = d.FontFamily
 	if d.FontSize != 0 {
 		g.fontSize = min(max(d.FontSize, minTextSize), maxTextSize)
 	}

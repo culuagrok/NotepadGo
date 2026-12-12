@@ -28,6 +28,7 @@ type group struct {
 	wrap       *bool   // View > Word Wrap for every tab; nil: Markdown only
 	outline    *bool   // View > Outline for every window; nil: on
 	fontSize   float32 // the size of the text the zoom gives; 0: the default
+	fontFamily string  // empty uses the editor's default
 	zoomScroll float32 // a precise scroll with Ctrl held, short of a step
 
 	// outlineWidth is how wide the outline is, in every window.
