@@ -57,6 +57,11 @@ func (w *workspace) setSticky(v bool) {
 		return
 	}
 	w.sticky = v
+	for _, n := range w.notes {
+		if !n.paper && n.movingBackground {
+			n.showSettings()
+		}
+	}
 	w.zoomScroll = 0
 	g := w.group()
 	if old := w.win; old != nil && g.show != nil {

@@ -117,6 +117,12 @@ var swatchIcons = sync.OnceValue(func() map[string]*mygo.MenuIcon {
 
 // colorMenu fills m with the colors of the note of w, its own checked.
 func (w *workspace) colorMenu(m *ui.Menu) {
+	m.Item("Background…").OnClick(func() {
+		if n := w.active(); n != nil {
+			n.showSettings()
+		}
+	})
+	m.Separator()
 	icons := swatchIcons()
 	for _, c := range noteColors {
 		it := m.Item(c.label).Radio(w.color == c.id).OnClick(func() { w.setColor(c.id) })

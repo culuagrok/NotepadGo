@@ -50,9 +50,11 @@ type note struct {
 	seen   uint64 // the buffer's version text was taken from
 	shown  string // the path the highlighting was chosen for
 
-	find      findPanel // the Find and Replace panel
-	paper     bool      // notebook appearance, independent of the document's content
-	paperOpen bool      // settings are visible in this tab
+	find             findPanel // the Find and Replace panel
+	paper            bool      // notebook appearance, independent of the document's content
+	settingsOpen     bool      // settings are visible in this tab
+	movingBackground bool      // drag the background instead of selecting text
+	backgrounds      backgroundSet
 
 	preview bool               // the Markdown live preview shows
 	md      markdown.Options   // how the live preview draws tables and pictures
@@ -193,7 +195,18 @@ func (n *note) view() {
 	})
 	ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(n.docView)
-		ui.Show(func() bool { n.ver.Get(); return n.paper && n.paperOpen }, n.paperPanel)
+		ui.DynamicOn(func() backgroundGroup {
+			n.ver.Get()
+			if !n.settingsOpen || n.ws == nil {
+				return ""
+			}
+			n.ws.ver.Get()
+			return n.backgroundGroup()
+		}, func(k backgroundGroup) {
+			if k != "" {
+				n.settingsPanel(k)
+			}
+		})
 	})
 	n.findPanelView()
 	// A sticky note shows only the text.
@@ -218,7 +231,7 @@ func (n *note) statusBar() {
 		ui.Show(func() bool { n.ver.Get(); return n.paper }, func() {
 			ui.ButtonBase().Label("Paper settings").Tooltip("Paper settings · Ctrl+Alt+P to exit paper mode").KeepFocus().
 				Children(func() { ui.Text("Paper").Style(s.FontSize(12), s.TextColor(s.Palette.Accent)) }).
-				OnClick(func() { n.setPaper(true, !n.paperOpen) })
+				OnClick(func() { n.setPaper(true, !n.settingsOpen) })
 		})
 		ui.Show(func() bool { return len(n.code.Selections()) > 1 }, func() {
 			ui.Text(func() string { return fmt.Sprintf("%d selections", len(n.code.Selections())) }).Style(muted)

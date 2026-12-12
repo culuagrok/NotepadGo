@@ -5,6 +5,7 @@
 - Press Ctrl+Shift+P to run commands by name. The palette remembers your last three commands across restarts. Press Enter to repeat the most recent one. Selection and window actions are available from the palette, keeping the menu bar compact.
 - Press Ctrl+P to search open tabs, recent files and nearby folders. Quick Open switches to the right window when a file is already open.
 - Turn a tab into a notebook with Ctrl+Alt+P. Paper Mode includes nine paper patterns, adjustable ink and spacing, and two handwriting fonts. The file stays plain text.
+- Add an image from View > Background. Drag it, pin it to a corner or turn on Repeat pattern. Tiles can keep their original size or scale with the page. Adjust size and opacity for one note or share the background across normal notes, sticky notes or Paper Mode.
 - Change Font and Reset Font apply to the active writing mode. Normal windows and sticky notes remember separate fonts, zoom levels and paper settings.
 - Convert Japanese character widths, kana and encodings from the palette. You can also sort lines, change case, convert indentation, and decode Base64 or uuencoded data to a file.
 - Outline: a Markdown document shows its headings in a column at the right of the window, indented by level, with the section you are in marked. Click one to jump to it, and drag its left edge to make it wider or narrower (a double click puts it back). View > Outline (Ctrl+Shift+O), or the × at its top, hides or shows it in every window, and the next launch keeps your choice and its width.

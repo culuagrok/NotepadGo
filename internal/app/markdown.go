@@ -99,7 +99,8 @@ type editorLook struct {
 	sticky bool
 	// live tells the Markdown live preview, which shows as a sticky note
 	// does.
-	live bool
+	live        bool
+	transparent bool
 }
 
 // look is the editor's look for n now.
@@ -118,6 +119,8 @@ func (n *note) look() editorLook {
 		if look.paper.Font != "" {
 			look.family = look.paper.Font
 		}
+	} else {
+		look.transparent = n.background().Path != ""
 	}
 	return look
 }
@@ -133,6 +136,14 @@ func (n *note) applyLook(l editorLook) {
 		n.code.LineNumbers = editor.LineNumbersOff
 	}
 	n.code.Theme = codeThemes[l.theme]
+	if l.transparent {
+		var theme editor.Theme
+		if n.code.Theme != nil {
+			theme = *n.code.Theme
+		}
+		theme.Background = s.Transparent
+		n.code.Theme = &theme
+	}
 	n.code.LineHeight = 0
 	n.code.NoActiveLine = false
 	n.code.NoIndentGuides = false
@@ -156,8 +167,13 @@ func (n *note) editorPane() {
 	n.paperSheet(func() {
 		ed := editor.View(n.code).Key("editor").Style(s.Grow(1), s.Width(s.Fill)).AutoFocus()
 		n.width = ed.Size()
-		ui.Watch(func() bool { n.ver.Get(); return n.paperOpen }, func(open, wasOpen bool) {
-			if wasOpen && !open {
+		ui.Watch(func() bool { n.ver.Get(); return n.settingsOpen }, func(open, wasOpen bool) {
+			if wasOpen && !open && !n.movingBackground {
+				ed.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		})
+		ui.Watch(func() bool { n.ver.Get(); return n.movingBackground }, func(moving, wasMoving bool) {
+			if wasMoving && !moving {
 				ed.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 		})

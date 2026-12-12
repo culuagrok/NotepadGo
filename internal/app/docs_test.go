@@ -213,25 +213,33 @@ A slow morning along the **Thu Bồn River**.
 
 	paper := newGroup(nil).newWorkspace()
 	tab(paper, "Nhật ký.txt", "")
-	letter := tab(paper, "Thư gửi bà.txt", `                                  Hội An, ngày 8 tháng 6
+	poem := tab(paper, "Truyện Kiều — Nguyễn Du.txt", `      Đầu lòng hai ả tố nga,
+Thúy Kiều là chị, em là Thúy Vân.
+      Mai cốt cách, tuyết tinh thần,
+Mỗi người một vẻ, mười phân vẹn mười.
 
-    Bà kính yêu,
+      Vân xem trang trọng khác vời,
+Khuôn trăng đầy đặn, nét ngài nở nang.
+      Hoa cười ngọc thốt đoan trang,
+Mây thua nước tóc, tuyết nhường màu da.
 
-    Sáng nay, mẹ chở cháu đi chợ bằng xe đạp.
-Dọc đường, những giàn hoa giấy hồng rực rủ xuống
-bức tường vàng. Cháu chụp được một tấm ảnh
-con thuyền nhỏ đang về bến.
-
-    Hè này về quê, cháu sẽ mang ảnh về tặng bà.
-Bà nhớ để dành cho cháu một quả xoài nhé!
-
-                                   Cháu của bà
-                                         An`)
-	letter.setPaper(true, true)
-	stationery.Pattern, stationery.Sheet, stationery.Ink = "school4", "#ffffff", "#65369b"
-	stationery.Spacing, stationery.Strength = 155, 35
+      Kiều càng sắc sảo mặn mà,
+So bề tài sắc lại là phần hơn.
+      Làn thu thủy, nét xuân sơn,
+Hoa ghen thua thắm, liễu hờn kém xanh.
+      Một hai nghiêng nước nghiêng thành,
+Sắc đành đòi một, tài đành họa hai.`)
+	poem.setPaper(true, true)
+	const illustration = "../../docs/truyen-kieu.png"
+	stationery.Pattern, stationery.Sheet, stationery.Ink = "school4", "#fffdf5", "#65369b"
+	stationery.Size, stationery.Spacing, stationery.Strength = 26, 160, 15
+	poem.setBackground(background{Path: illustration, Scale: 100, Opacity: 85})
 	paper.setPaperStyle(stationery)
-	book := show(paper, "light", 960, 678)
+	book := show(paper, "light", 1226, 821)
+	waitBackground(t, book, paper)
+	if err := paper.group().picture(illustration).err; err != nil {
+		t.Fatal(err)
+	}
 	book.SetFocused(false)
 	book.Frame()
 	save("paper-mode", book)

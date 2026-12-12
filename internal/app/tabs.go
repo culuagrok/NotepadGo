@@ -91,9 +91,12 @@ func (w *workspace) later(fn func()) {
 // add shows n in a new tab, chosen. An untitled tab that holds nothing,
 // alone in the window, gives its place to a file opened, as in Notepad++.
 func (w *workspace) add(n *note, replaceEmpty bool) {
+	if n.movingBackground && !n.paper && n.ws != nil && w.sticky != n.ws.sticky {
+		n.showSettings()
+	}
 	n.ws = w
 	if replaceEmpty && len(w.notes) == 1 {
-		if e := w.notes[0]; e.path == "" && !e.edited && !e.closing {
+		if e := w.notes[0]; e.path == "" && !e.edited && !e.closing && e.backgrounds == (backgroundSet{}) {
 			w.notes[0] = n
 			w.choose(n)
 			return

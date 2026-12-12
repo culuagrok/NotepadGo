@@ -27,10 +27,20 @@ func paperValue[T comparable](w *workspace, read func(paperStyle) T) *ui.Signal[
 	return v
 }
 
-func (n *note) paperPanel() {
+func (n *note) showSettings() {
+	n.movingBackground, n.settingsOpen = false, true
+	n.touchView()
+}
+
+func (n *note) settingsPanel(k backgroundGroup) {
 	w := n.ws
 	win := ui.Current().Size()
-	panel := ui.Column().Key("paper-panel").Label("Paper settings").
+	title, label := "Background", "background settings"
+	if k == paperGroup {
+		title, label = "Paper Mode", "paper settings"
+	}
+	closePanel := func() { n.settingsOpen = false; n.touchView() }
+	panel := ui.Column().Key("settings-panel").Label(title).
 		Style(s.Width(276), s.MaxWidth(s.Percent(100)), s.Height(s.Fill), s.NoShrink(true),
 			s.Background(s.Palette.Surface), s.BorderWidth(0, 0, 0, 1), s.BorderColor(s.Palette.Border),
 			s.Dynamic(func() s.Attr {
@@ -39,7 +49,7 @@ func (n *note) paperPanel() {
 				}
 				return s.Of()
 			}))
-	panel.OnShortcut(0, ui.KeyEscape, func() { n.setPaper(true, false) })
+	panel.OnShortcut(0, ui.KeyEscape, closePanel)
 	panel.Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(9), s.Padding(10, 14)).Children(func() {
 			ui.Box().Style(s.Width(17), s.Height(20)).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -49,15 +59,21 @@ func (n *note) paperPanel() {
 					p.Fill(ui.Rect{X: r.X + 7, Y: r.Y + 6 + float32(i*4), W: 7, H: 1}, s.Palette.AccentText, 0)
 				}
 			})
-			ui.Text("Paper Mode").Style(s.FontWeight(s.Semibold), s.FontSize(15), s.Grow(1))
-			ui.ButtonBase().Label("Close paper settings").Tooltip("Close settings").KeepFocus().
+			ui.Text(title).Style(s.FontWeight(s.Semibold), s.FontSize(15), s.Grow(1))
+			ui.ButtonBase().Label("Close "+label).Tooltip("Close settings").KeepFocus().
 				Style(s.Width(26), s.Height(26), s.Align(s.Center), s.Justify(s.Center), s.Radius(5), s.Hover(s.Background(s.Palette.SurfaceHover))).
 				Children(func() { ui.Text("×").Style(s.FontSize(19), s.TextColor(s.Palette.TextMuted)) }).
-				OnClick(func() { n.setPaper(true, false) })
+				OnClick(closePanel)
 		})
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(9), s.Padding(0, 15, 14)).Children(func() {
-				w.paperSample()
+				if k == paperGroup {
+					w.paperSample()
+				}
+				n.backgroundControls(k)
+				if k != paperGroup {
+					return
+				}
 				w.patternPicker()
 				w.paperColors("Paper", sheets, false)
 				w.paperColors("Ink", inks, true)
@@ -69,8 +85,11 @@ func (n *note) paperPanel() {
 				ui.Checkbox(margin, "Red margin").OnChange(func() { v := w.appearance().Paper; v.Margin = margin.Peek(); w.setPaperStyle(v) })
 			})
 		})
+		if k != paperGroup {
+			return
+		}
 		ui.Row().Style(s.Gap(8), s.Padding(10, 14), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border)).Children(func() {
-			ui.Button("Reset").Tooltip("Reset paper settings").KeepFocus().OnClick(func() { w.setPaperStyle(defaultPaper()) })
+			ui.Button("Reset").Tooltip("Reset paper settings").KeepFocus().OnClick(func() { w.setPaperStyle(defaultPaper()); n.useGroupBackground() })
 			ui.Box().Style(s.Grow(1))
 			ui.Button("Exit Paper Mode").KeepFocus().OnClick(func() { n.setPaper(false, false) })
 		})
@@ -91,7 +110,7 @@ func (w *workspace) paperSample() {
 	})
 	sample.Draw(func(p *ui.Painter, r ui.Rect) {
 		v := w.appearance().Paper
-		v.draw(p, r, 34, 39, 20)
+		v.draw(p, r, 34, 39, 20, backgroundPicture{})
 		p.Glyphs(glyphs, r.X+30, r.Y+38, s.Hex(v.Ink))
 	})
 }
@@ -129,7 +148,7 @@ func (w *workspace) patternPicker() {
 									if pat.id == "ruled" || pat.id == "dashed" {
 										step = 7
 									}
-									v.draw(p, r, step, 4, 5)
+									v.draw(p, r, step, 4, 5, backgroundPicture{})
 								})
 							ui.Effect(func() { w.trackedAppearance(); swatch.Repaint() })
 							ui.Text(pat.label).Style(s.FontSize(12), s.SingleLine(true))
@@ -204,12 +223,18 @@ func (w *workspace) paperFonts() {
 
 func (w *workspace) paperSlider(title string, lo, hi, step float64, unit string, field func(*paperStyle) *int) {
 	value := paperValue(w, func(v paperStyle) float64 { return float64(*field(&v)) })
+	settingsSlider("Paper", title, lo, hi, step, unit, value, func(x int) {
+		v := w.appearance().Paper
+		*field(&v) = x
+		w.setPaperStyle(v)
+	})
+}
+
+func settingsSlider(section, title string, lo, hi, step float64, unit string, value *ui.Signal[float64], set func(int)) {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
 		ui.Box().Style(s.Width(82)).Children(func() { paperHeading(title) })
-		ui.StepSlider(value, lo, hi, step).Label("Paper "+strings.ToLower(title)).Style(s.Grow(1), s.MinWidth(20)).OnChange(func() {
-			v := w.appearance().Paper
-			*field(&v) = int(value.Peek())
-			w.setPaperStyle(v)
+		ui.StepSlider(value, lo, hi, step).Label(section+" "+strings.ToLower(title)).Style(s.Grow(1), s.MinWidth(20)).OnChange(func() {
+			set(int(value.Peek()))
 		})
 		ui.Text(func() string { return fmt.Sprintf("%.0f%s", value.Get(), unit) }).Style(s.Width(36), s.FontSize(12), s.FontFeatures("tnum"))
 	})

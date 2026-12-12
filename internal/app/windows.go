@@ -50,6 +50,8 @@ type group struct {
 	wrap           *bool // View > Word Wrap for every tab; nil: Markdown only
 	outline        *bool // View > Outline for every window; nil: on
 	normal, sticky editorAppearance
+	backgrounds    backgroundSet
+	pictures       map[string]*backgroundPicture
 	recentCommands recentCommands
 
 	// outlineWidth is how wide the outline is, in every window.
@@ -70,7 +72,7 @@ var notepad *group
 
 func newGroup(s *session) *group {
 	defaults := editorAppearance{Paper: defaultPaper()}
-	return &group{session: s, normal: defaults, sticky: defaults, ver: ui.NewSignal[uint64](0), outlineWidth: ui.NewSignal[float32](outlineWidth)}
+	return &group{session: s, normal: defaults, sticky: defaults, pictures: make(map[string]*backgroundPicture), ver: ui.NewSignal[uint64](0), outlineWidth: ui.NewSignal[float32](outlineWidth)}
 }
 
 // newWorkspace adds a workspace to g, without its window yet.

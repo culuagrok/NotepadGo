@@ -42,11 +42,26 @@ Press **Ctrl+Shift+P** to see the last three commands you ran from the palette, 
 - Try **Sort Lines**, **Unique Lines**, **Uppercase**, **Snake Case**, **Trim Trailing Whitespace**, **Tabs → Spaces** or **Spaces → Tabs**. Tab conversion uses four-column stops.
 - Search **Height**, **Alphabetic**, **Katakana** or **Hiragana** for width and kana conversions. For example, **Full Height → Half Height** changes `Ａ１ ひらがな` to `A1 ﾋﾗｶﾞﾅ`, and **Half Height Katakana → Full Katakana** changes `ｶﾞ` to `ガ`. Width, kana and tab conversions act on each selection, or the whole document when nothing is selected. Ctrl+Z undoes the changes together.
 
+### Background images
+
+Open **View > Background…** or search for **Background** with Ctrl+Shift+P. On a sticky note, open the color menu or right-click the top bar and choose **Background…**. In Paper Mode, the same controls appear in Paper settings.
+
+Choose **Add background…** and select a PNG, JPEG, GIF (first frame) or SVG. The session remembers the image path, so keep the original file in place.
+
+- **Repeat pattern** fills the page with copies of a small picture. **Original size** keeps each tile the same size as the window changes. For example, a 12 × 8 image repeats every 12 × 8 logical pixels at 100% **Tile size**, or every 24 × 16 at 200%. Choose **Page size** to scale tiles with the window. Turn repeat off to return to your single picture.
+- **Placement** centers the picture or pins it to one of four corners. A pinned picture stays in its corner as the window resizes. Use **Image size** and **Opacity** to keep the writing legible.
+- **Move** lets you drag the picture or fine-tune its position with the arrow keys. Click **Done** or press **Esc** to finish.
+- Changes start on **this note only**. **Apply to all** replaces individual choices in the named group and sets the default for new notes in that group. **Use group background** restores the shared choice. **Remove** hides the picture on this note first.
+
+Normal notes, sticky notes and Paper Mode have separate backgrounds. Paper Mode takes precedence in either window type. Leave it to see the note's previous background again.
+
 ### Paper Mode
 
 Press **Ctrl+Alt+P** to turn the current tab into a notebook. For a Vietnamese school exercise book, choose **4 ô ly**, **Purple** ink and **Dancing Script**. You can also try ruled, dashed, handwriting practice, 5 ô ly, Seyès, grid, dotted or blank paper. Adjust the paper color, ink, font size, line spacing, ruling strength and red margin as you type.
 
-![A Vietnamese letter to Grandma in purple Dancing Script on 4 ô ly paper, with the Paper Mode settings panel open](docs/paper-mode.png)
+![Lines from Nguyễn Du’s Truyện Kiều in purple Dancing Script on 4 ô ly paper, with Thúy Kiều and Thúy Vân beside the verse and the background controls open](docs/paper-mode.png)
+
+To try the example, save the [Thúy Kiều and Thúy Vân illustration](docs/truyen-kieu.png) and choose it as your background. The example uses 85% opacity and 15% line strength.
 
 Close the panel with **×** to keep writing. Click **Paper** in the status bar or run **Paper Settings** from Ctrl+Shift+P to reopen it. The session remembers which tabs use paper. Normal windows share one set of paper settings and sticky notes share another. Paper Mode temporarily hides Markdown formatting, the outline and line numbers. Press Ctrl+Alt+P again to return to the regular editor. Your files stay plain text.
 

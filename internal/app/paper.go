@@ -30,14 +30,15 @@ var registerPaperFonts = sync.OnceFunc(func() {
 
 // The appearance belongs to the session. Only the mode is per document.
 type paperStyle struct {
-	Pattern  string `json:"pattern"`
-	Sheet    string `json:"sheet"`
-	Ink      string `json:"ink"`
-	Font     string `json:"font"`
-	Size     int    `json:"size"`
-	Spacing  int    `json:"spacing"`
-	Strength int    `json:"strength"`
-	Margin   bool   `json:"margin"`
+	Pattern    string     `json:"pattern"`
+	Sheet      string     `json:"sheet"`
+	Ink        string     `json:"ink"`
+	Font       string     `json:"font"`
+	Size       int        `json:"size"`
+	Spacing    int        `json:"spacing"`
+	Strength   int        `json:"strength"`
+	Margin     bool       `json:"margin"`
+	Background background `json:"background,omitzero"` // legacy sessions and paint only
 }
 
 var paperPatterns = []struct{ id, label string }{
@@ -74,6 +75,7 @@ func (p paperStyle) normalized() paperStyle {
 	p.Size = min(40, max(12, p.Size))
 	p.Spacing = min(220, max(125, p.Spacing))
 	p.Strength = min(100, max(10, p.Strength))
+	p.Background = p.Background.normalized()
 	return p
 }
 
@@ -103,7 +105,8 @@ func (n *note) setPaper(on, panel bool) {
 	if on {
 		registerPaperFonts()
 	}
-	n.paper, n.paperOpen = on, on && panel
+	n.paper, n.settingsOpen = on, on && panel
+	n.movingBackground = false
 	n.touchView()
 	n.ws.touch()
 }
@@ -138,6 +141,8 @@ func (p paperStyle) left() float32 {
 // Paint behind the existing editor. The buffer, selection and undo stack
 // stay attached even when the paper or the settings panel changes.
 func (n *note) paperSheet(content func()) {
+	w := n.ws
+	post := ui.Current().Post
 	sheet := ui.Column().Key("sheet").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Overflow(s.Clip),
 		s.Dynamic(func() s.Attr {
 			n.ver.Get()
@@ -157,10 +162,21 @@ func (n *note) paperSheet(content func()) {
 	}
 	ui.OnCleanup(func() { n.code.OnInput = nil })
 	sheet.Draw(func(p *ui.Painter, r ui.Rect) {
-		if !n.paper {
+		if w == nil {
 			return
 		}
-		style := n.ws.appearance().Paper
+		b := n.background()
+		img := w.group().picture(b.Path)
+		if !n.paper {
+			if b.Path != "" {
+				base := p.Theme().Background
+				p.Fill(r, base, 0)
+				b.draw(p, r, img, base)
+			}
+			return
+		}
+		style := w.appearance().Paper
+		style.Background = b
 		font := ui.Font{Family: n.code.Font.Family, Size: n.code.Font.Size}
 		metrics := font.Metrics()
 		// Match editor/view.go: each visual row is rounded to device pixels.
@@ -168,13 +184,24 @@ func (n *note) paperSheet(content func()) {
 		step := float32(math.Round(float64(font.Size*style.lineHeight()*scale))) / scale
 		baseline := paperTop + (step+metrics.Ascent-metrics.Descent)/2 + 1
 		baseline -= float32(math.Mod(n.code.ScrollY(), float64(step)))
-		style.draw(p, r, step, baseline, style.left())
+		style.draw(p, r, step, baseline, style.left(), img)
 	})
-	sheet.Children(content)
+	sheet.Children(func() {
+		content()
+		if w == nil {
+			return
+		}
+		ui.DynamicOn(func() string { return n.trackedBackground().Path }, func(path string) {
+			w.group().watchPicture(path, post)
+		})
+		ui.Show(func() bool {
+			n.ver.Get()
+			return n.movingBackground && n.trackedBackground().Path != ""
+		}, n.moveBackgroundView)
+	})
 	ui.Effect(func() {
-		n.ver.Get()
+		n.trackedBackground()
 		if n.paper {
-			n.ws.trackedAppearance()
 			n.code.Selection()
 			scroll.Get()
 		}
@@ -183,11 +210,15 @@ func (n *note) paperSheet(content func()) {
 }
 
 // draw is shared by the notebook and the miniature pattern samples.
-func (v paperStyle) draw(p *ui.Painter, r ui.Rect, step, base, left float32) {
+func (v paperStyle) draw(p *ui.Painter, r ui.Rect, step, base, left float32, picture backgroundPicture) {
 	if step <= 0 || r.W <= 0 || r.H <= 0 {
 		return
 	}
-	p.Fill(r, s.Hex(v.Sheet), 0)
+	sheet := s.Hex(v.Sheet)
+	p.Fill(r, sheet, 0)
+	if picture.bitmap != nil {
+		v.Background.draw(p, r, picture, sheet)
+	}
 	if v.Pattern == "blank" && !v.Margin {
 		return
 	}

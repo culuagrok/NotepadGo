@@ -333,6 +333,11 @@ func appMenuItems(current string) []*mygo.MenuItem {
 					}
 				}},
 			mygo.Separator(),
+			{ID: "background", Label: "Background…", Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+				if n := noteOf(win); n != nil {
+					n.showSettings()
+				}
+			}},
 			{Label: "Toggle Light/Dark", Accelerator: "CmdOrCtrl+Shift+D", Click: func(*mygo.MenuItem, *mygo.Window) {
 				if mygo.Theme.IsDark() {
 					setTheme("light")

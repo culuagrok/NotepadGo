@@ -105,7 +105,7 @@ func TestPaperMode(t *testing.T) {
 	}
 	paperSnapshot(t, tt, "script")
 	click("Close paper settings")
-	if !n.paper || n.paperOpen {
+	if !n.paper || n.settingsOpen {
 		t.Fatal("closing the panel turned off the paper")
 	}
 	if n.edited || n.text != sample || n.code.Buffer.CanUndo() {
@@ -151,7 +151,7 @@ func TestPaperScrolling(t *testing.T) {
 	tt, n := editing(t, strings.Repeat("Dòng chữ trên trang giấy\n", 55))
 	defer tt.Close()
 	runPalette(t, tt, "paper settings")
-	if !n.paper || !n.paperOpen {
+	if !n.paper || !n.settingsOpen {
 		t.Fatal("missing paper settings")
 	}
 	n.setPaper(true, false)

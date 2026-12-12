@@ -46,9 +46,10 @@ type sessionTab struct {
 	Edited bool `json:"edited,omitempty"`
 	// Stamp is the file's when it was last read or written: a file that
 	// changed since, under unsaved changes, comes back in conflict.
-	Stamp   textfile.Stamp `json:"stamp"`
-	Preview bool           `json:"preview,omitempty"`
-	Paper   bool           `json:"paper,omitempty"`
+	Stamp       textfile.Stamp `json:"stamp"`
+	Preview     bool           `json:"preview,omitempty"`
+	Paper       bool           `json:"paper,omitempty"`
+	Backgrounds backgroundSet  `json:"backgrounds,omitzero"`
 }
 
 // sessionWindow is a window as the session keeps it: its tabs, the one it
@@ -77,6 +78,7 @@ type sessionData struct {
 	// sticky appearance means both window types had the same settings.
 	editorAppearance
 	StickyAppearance *editorAppearance `json:"stickyAppearance,omitempty"`
+	Backgrounds      backgroundSet     `json:"backgrounds,omitzero"`
 	RecentCommands   recentCommands    `json:"recentCommands,omitzero"`
 	// WordWrap is View > Word Wrap, absent until it is first toggled.
 	WordWrap *bool `json:"wordWrap,omitempty"`
@@ -243,6 +245,7 @@ func (a editorAppearance) normalized() editorAppearance {
 func (g *group) snapshot() (sessionData, map[string]backup) {
 	d := sessionData{Version: 2, editorAppearance: g.normal.forSession(), WordWrap: g.wrap, Outline: g.outline}
 	d.RecentCommands = g.recentCommands
+	d.Backgrounds = g.backgrounds
 	if g.sticky != g.normal {
 		sticky := g.sticky.forSession()
 		d.StickyAppearance = &sticky
@@ -254,7 +257,7 @@ func (g *group) snapshot() (sessionData, map[string]backup) {
 	for _, w := range g.windows {
 		sw := sessionWindow{Sticky: w.sticky, Pinned: w.pinned, Color: w.color}
 		for i, n := range w.notes {
-			if n.path == "" && n.text == "" && !n.paper {
+			if n.path == "" && n.text == "" && !n.paper && n.backgrounds == (backgroundSet{}) {
 				continue // an empty untitled tab has nothing to keep
 			}
 			if i == w.cur {
@@ -264,6 +267,7 @@ func (g *group) snapshot() (sessionData, map[string]backup) {
 				ID: n.id, Path: n.path, Name: n.name,
 				Encoding: n.encoding, EOL: n.lineEnding, SavedEncoding: n.saved.Encoding,
 				Edited: n.edited, Stamp: n.stamp, Preview: n.preview, Paper: n.paper,
+				Backgrounds: n.backgrounds,
 			})
 			if n.edited {
 				texts[n.id] = backup{n.rev, n.text}
@@ -384,6 +388,18 @@ func (w *workspace) restore() {
 	if d.StickyAppearance != nil {
 		g.sticky = d.StickyAppearance.normalized()
 	}
+	g.backgrounds = d.Backgrounds.normalized()
+	// Older sessions kept the picture alongside the paper style.
+	if g.backgrounds.Paper == nil {
+		b := g.normal.Paper.Background
+		if b.Path == "" {
+			b = g.sticky.Paper.Background
+		}
+		if b.Path != "" {
+			g.backgrounds.Paper = &b
+		}
+	}
+	g.normal.Paper.Background, g.sticky.Paper.Background = background{}, background{}
 	g.wrap = d.WordWrap
 	g.outline = d.Outline
 	if d.OutlineWidth != 0 {
@@ -441,7 +457,7 @@ func (w *workspace) restoreTab(t sessionTab) *note {
 	}
 	var n *note
 	if t.Path == "" {
-		if !hasText && (!t.Paper || t.Edited) {
+		if !hasText && (t.Edited || !t.Paper && t.Backgrounds == (backgroundSet{})) {
 			return nil
 		}
 		n = newNote("", untitledFile(), textfile.Stamp{})
@@ -466,6 +482,7 @@ func (w *workspace) restoreTab(t sessionTab) *note {
 	n.id = t.ID
 	n.preview = t.Preview
 	n.paper = t.Paper
+	n.backgrounds = t.Backgrounds.normalized()
 	if hasText {
 		n.setText(text)
 		n.encoding, n.lineEnding = textfile.EncodingByID(t.Encoding).ID, textfile.LineEndingByID(t.EOL).ID

@@ -1,0 +1,7 @@
+# Paper Mode illustration
+
+The [background](truyen-kieu.png) for the [Paper Mode screenshot](paper-mode.png) was created with the built-in OpenAI image generator. The app renders the verse, grid and controls separately in `TestReadmeScreenshots`.
+
+## Image prompt
+
+Use case: illustration-story. A landscape 5:4 blank stationery background for Nguyễn Du’s Truyện Kiều. Traditional Vietnamese silk painting in delicate watercolor and fine ink on warm ivory dó paper. Exactly two graceful sisters Thúy Kiều and Thúy Vân standing together in a spring garden, looking toward each other with distinct gentle expressions, black hair in elegant traditional buns and subtle gold hairpins, flowing historical Vietnamese silk robes of muted jade teal and blush rose, one holding a round silk fan. Render fine expressive facial details and exquisite drapery. Essential composition: group BOTH women entirely in the RIGHTMOST 40 percent, their faces near 69% and 87% across and a third of the way down, skirts flowing to the bottom edge. A flowering plum branch arcs in from upper right, a few pink petals, soft blue-green rocks and flowers at bottom right. Leave the entire LEFT 60 percent very light clean warm ivory empty space for writing, with just faint misty mountains and water at the very bottom. Luminous, romantic, lyrical book illustration. No lettering, seals, text, lines, frames, borders, or watermark.
