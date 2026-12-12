@@ -1,10 +1,8 @@
 # NotepadGo
 
-**A simple notepad. Nothing in your way.**
+![NotepadGo showing a JSON file in the Midnight theme alongside handwritten field notes on ruled paper](docs/screenshot.png)
 
-NotepadGo is a minimalist text editor for Windows, macOS and Linux. Open a file, edit it, search it, replace in it, and get on with your day. It is small, starts quickly, and stays fast: only what changes on screen is redrawn, so typing stays instant even in big files.
-
-![NotepadGo in light and dark mode, searching for "Ctrl" with every match selected](docs/screenshot.png)
+NotepadGo is a minimalist text editor for **Windows, macOS and Linux**. Edit code, write Markdown or turn a plain text file into a handwritten notebook. Pin a note beside your work and pick up where you left off the next time you open the app.
 
 ## Download
 
@@ -20,24 +18,39 @@ NotepadGo updates itself. It checks for a new version in the background and asks
 
 ## Features
 
-![A Markdown file edited in the live preview, with a task list, a table and a colored Mermaid mind map drawn in place, beside yellow, pink and charcoal sticky notes](docs/features.png)
+![A Hội An itinerary in Markdown with an outline, table, Mermaid mind map and checklist beside three colored sticky notes](docs/features.png)
 
 ### Simple editing
 - **Tabs.** Every open file gets a tab, and each tab has its own undo history.
 - **Multiple selections**, as in Sublime Text: Ctrl+D adds the next match, Alt+click adds a caret, Alt+Shift+drag selects a column.
 - **Word wrap** (Alt+Z) and **zoom** (Ctrl + mouse wheel, Ctrl+= / Ctrl+-).
-- **Syntax highlighting** for about 40 formats (JSON, YAML, HTML, Go, Markdown and more), plus a **Markdown live preview** (Ctrl+Shift+V), as in Obsidian: the document shows rendered right in the editor and you edit it there, the Markdown of the line you are on showing to edit. Tables, pictures, check boxes and **Mermaid diagrams** (drawn by [Pele](https://pele.run)) show in place.
+- **Syntax highlighting** for about 40 formats, including JSON, YAML, HTML, Go and Markdown.
+- **Markdown live preview** (Ctrl+Shift+V) renders tables, pictures, checkboxes and Mermaid diagrams (drawn by [Pele](https://pele.run)) in place. Move the caret to a line to edit its Markdown. Use the **Outline** (Ctrl+Shift+O) to jump between headings.
 - **Encodings and line endings**: detected when a file opens, and changeable from the File menu.
 
 ### Command palette and Quick Open
 
-Press **Ctrl+Shift+P** and type part of a command name. Use ↑ and ↓ to choose, Enter to run, or Esc to cancel. On macOS use Command in place of Ctrl.
+Press **Ctrl+Shift+P** to see the last three commands you ran from the palette, most recent first. Press **Enter** to repeat the first one, use ↑ and ↓ to choose another, or start typing to search all commands. Esc closes the palette. On macOS use Command in place of Ctrl.
+
+| Command Palette · Ctrl+Shift+P | Quick Open · Ctrl+P |
+| --- | --- |
+| [![Three recently used commands at the top of the command palette](docs/commands.png)](docs/commands.png) | [![Quick Open finding files containing “film” across two windows](docs/quick-open.png)](docs/quick-open.png) |
 
 - Search **Selection** for multi-cursor actions or **Window** to manage windows. macOS also keeps its native Window menu.
-- **Change Font** searches installed font families. Type `mono` to find monospaced fonts. The choice applies to every window and survives a restart. **Reset Font** restores the editor default.
+- **Change Font** searches installed font families. Type `mono` to find monospaced fonts. In Paper Mode it changes the handwriting font, leaving the regular editor font intact. **Reset Font** restores the default for the active mode. Normal windows and sticky notes remember separate fonts and zoom levels across restarts.
 - **Ctrl+P** searches filenames and paths across open windows, recent files, and the current file's folder and subfolders. Type a few letters in order, such as `rme` for `README.md`. Selecting an open document switches to its tab. The folder search skips dot folders, `node_modules`, symlinks and volume roots, and stops at 10,000 results.
 - Try **Sort Lines**, **Unique Lines**, **Uppercase**, **Snake Case**, **Trim Trailing Whitespace**, **Tabs → Spaces** or **Spaces → Tabs**. Tab conversion uses four-column stops.
 - Search **Height**, **Alphabetic**, **Katakana** or **Hiragana** for width and kana conversions. For example, **Full Height → Half Height** changes `Ａ１ ひらがな` to `A1 ﾋﾗｶﾞﾅ`, and **Half Height Katakana → Full Katakana** changes `ｶﾞ` to `ガ`. Width, kana and tab conversions act on each selection, or the whole document when nothing is selected. Ctrl+Z undoes the changes together.
+
+### Paper Mode
+
+Press **Ctrl+Alt+P** to turn the current tab into a notebook. For a Vietnamese school exercise book, choose **4 ô ly**, **Purple** ink and **Dancing Script**. You can also try ruled, dashed, handwriting practice, 5 ô ly, Seyès, grid, dotted or blank paper. Adjust the paper color, ink, font size, line spacing, ruling strength and red margin as you type.
+
+![A Vietnamese letter to Grandma in purple Dancing Script on 4 ô ly paper, with the Paper Mode settings panel open](docs/paper-mode.png)
+
+Close the panel with **×** to keep writing. Click **Paper** in the status bar or run **Paper Settings** from Ctrl+Shift+P to reopen it. The session remembers which tabs use paper. Normal windows share one set of paper settings and sticky notes share another. Paper Mode temporarily hides Markdown formatting, the outline and line numbers. Press Ctrl+Alt+P again to return to the regular editor. Your files stay plain text.
+
+The app bundles [Patrick Hand](internal/app/fonts/PatrickHand-OFL.txt) and [Dancing Script](internal/app/fonts/DancingScript-OFL.txt) under the SIL Open Font License. Use **…** beside the font selector to browse installed fonts.
 
 ### Japanese encodings and binary decoding
 
@@ -56,6 +69,9 @@ Search **SJIS** in the palette or use the shortcuts below. The editor displays U
 **Base64 Decode and Save** (Alt+F6) and **uudecode and Save** (Alt+F5) decode the selection or whole document and ask where to save the resulting bytes. The source text stays unchanged.
 
 ### Search and replace
+
+![Regex search matching six photo IDs in a CSV file and keeping their numbers in the replacement](docs/search.png)
+
 - A find panel at the bottom of the window (Ctrl+F) with **regex**, **match case**, **whole word** and **in selection**, and a live match count.
 - **Replace** (Ctrl+H) and **Replace All** in a single undo step. Regex replacements accept `\1` or `$1` for groups.
 - **Find All** (Alt+Enter) selects every match, so typing edits all of them at once.
@@ -70,6 +86,8 @@ Search **SJIS** in the palette or use the shortcuts below. The editor displays U
 
 | Action | Shortcut |
 | --- | --- |
+| Command Palette | Ctrl+Shift+P |
+| Quick Open | Ctrl+P |
 | New tab / Close tab | Ctrl+N / Ctrl+W |
 | Save / Save all | Ctrl+S / Ctrl+Alt+S |
 | Next / Previous tab | Ctrl+Tab / Ctrl+Shift+Tab |
@@ -80,9 +98,11 @@ Search **SJIS** in the palette or use the shortcuts below. The editor displays U
 | Add next match to selection | Ctrl+D |
 | Split selection into lines | Ctrl+Shift+L |
 | Minimize window | Ctrl+M |
+| Toggle Paper Mode | Ctrl+Alt+P |
 | Word wrap | Alt+Z |
 | Zoom in / out / reset | Ctrl+= / Ctrl+- / Ctrl+0 |
 | Markdown live preview | Ctrl+Shift+V |
+| Markdown outline | Ctrl+Shift+O |
 | Toggle light / dark | Ctrl+Shift+D |
 | Sticky note on / off | Ctrl+Alt+N |
 | Always on top | Ctrl+Alt+T |
@@ -101,5 +121,7 @@ go tool mygo build         # the app as it is released, in build/
 .\scripts\build-test.ps1     # "NotepadGo Test", in build-test/: its own settings and session, runs beside NotepadGo
 CGO_ENABLED=0 go test ./...
 ```
+
+To regenerate the six screenshots from the app's UI, set `NOTEPAD_DOCS` to the absolute path of the `docs` directory and run `go test -count=1 ./internal/app -run '^TestReadmeScreenshots$'`.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
