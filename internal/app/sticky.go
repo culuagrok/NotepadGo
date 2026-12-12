@@ -57,6 +57,7 @@ func (w *workspace) setSticky(v bool) {
 		return
 	}
 	w.sticky = v
+	w.zoomScroll = 0
 	g := w.group()
 	if old := w.win; old != nil && g.show != nil {
 		b := old.Bounds()

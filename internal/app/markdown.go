@@ -88,6 +88,7 @@ func (n *note) syncText() bool {
 // editorLook is what the editor of a note shows as the window and the
 // zoom have it.
 type editorLook struct {
+	paper  paperStyle // zero outside paper mode
 	family string
 	size   float32
 	wrap   bool
@@ -105,12 +106,20 @@ type editorLook struct {
 func (n *note) look() editorLook {
 	var family string
 	if n.ws != nil {
-		family = n.ws.group().fontFamily
+		family = n.ws.appearance().FontFamily
 	}
-	return editorLook{
+	look := editorLook{
 		family: family, size: n.ws.textSize(), wrap: n.ws.wraps(n), path: n.path,
 		theme: ui.Untrack(n.ws.codeLook), sticky: n.ws != nil && n.ws.sticky, live: n.liveOn(),
 	}
+	if n.paper && n.ws != nil {
+		look.paper = n.ws.appearance().Paper
+		look.size = max(8, look.size*float32(look.paper.Size)/defaultTextSize)
+		if look.paper.Font != "" {
+			look.family = look.paper.Font
+		}
+	}
+	return look
 }
 
 // applyLook gives n's editor its look: the zoom's size, word wrap and the
@@ -124,18 +133,35 @@ func (n *note) applyLook(l editorLook) {
 		n.code.LineNumbers = editor.LineNumbersOff
 	}
 	n.code.Theme = codeThemes[l.theme]
+	n.code.LineHeight = 0
+	n.code.NoActiveLine = false
+	n.code.NoIndentGuides = false
+	n.code.NoFolding = false
+	if l.paper.Size > 0 {
+		n.code.LineHeight = l.paper.lineHeight()
+		n.code.Theme = l.paper.theme()
+		n.code.LineNumbers = editor.LineNumbersOff
+		n.code.NoActiveLine = true
+		n.code.NoIndentGuides = true
+		n.code.NoFolding = true
+		n.code.SoftWrap = true
+	}
 	n.syncPath()
 }
 
 // editorPane makes the editor, which fills the room it is given, and
 // follows the edits, the zoom and word wrap.
 func (n *note) editorPane() {
-	if n.code.OnInput == nil {
-		n.code.OnInput = n.editorInput
-	}
 	n.applyLook(n.look())
-	ed := editor.View(n.code).Key("editor").Style(s.Grow(1), s.Width(s.Fill)).AutoFocus()
-	n.width = ed.Size()
+	n.paperSheet(func() {
+		ed := editor.View(n.code).Key("editor").Style(s.Grow(1), s.Width(s.Fill)).AutoFocus()
+		n.width = ed.Size()
+		ui.Watch(func() bool { n.ver.Get(); return n.paperOpen }, func(open, wasOpen bool) {
+			if wasOpen && !open {
+				ed.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		})
+	})
 	n.livePreview()
 	ui.Watch(n.code.Version, func(uint64, uint64) { n.syncText() })
 	ui.Watch(func() editorLook {

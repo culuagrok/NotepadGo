@@ -6,8 +6,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Zoom makes the text of every tab, in every window, larger or smaller, as Notepad++'s
-// does: Ctrl and the mouse wheel anywhere in the window, a touchpad's
+// Zoom applies to all normal windows or all sticky notes. Use Ctrl and
+// the mouse wheel anywhere in the window, a touchpad's
 // pinch, and View > Zoom In (Ctrl+=), Zoom Out (Ctrl+-) and Restore
 // Default Zoom (Ctrl+0). The Markdown live preview follows it, the status bar
 // shows it while it is not 100%, and the session keeps it.
@@ -23,17 +23,18 @@ const (
 
 // textSize is the size of the editor's text, as the zoom makes it.
 func (w *workspace) textSize() float32 {
-	if w == nil || w.group().fontSize == 0 {
-		return defaultTextSize
+	if w != nil {
+		if size := w.appearance().FontSize; size != 0 {
+			return size
+		}
 	}
-	return w.group().fontSize
+	return defaultTextSize
 }
 
 // zoomed reports whether the text is not at its default size, following
 // the zoom.
-func (g *group) zoomed() bool {
-	g.ver.Get()
-	return g.fontSize != 0
+func (w *workspace) zoomed() bool {
+	return w.trackedAppearance().FontSize != 0
 }
 
 // zoomPercent is the zoom as the status bar shows it.
@@ -48,10 +49,10 @@ func (w *workspace) setTextSize(size float32) {
 		return
 	}
 	g := w.group()
-	g.fontSize = size
 	if size == defaultTextSize {
-		g.fontSize = 0
+		size = 0
 	}
+	w.appearance().FontSize = size
 	g.touch()
 	g.redraw()
 }
@@ -80,12 +81,11 @@ func (w *workspace) wheelZoom(ev ui.ScrollEvent) bool {
 		}
 		return true
 	}
-	g := w.group()
-	g.zoomScroll += ev.DY
-	for ; g.zoomScroll <= -zoomScrollStep; g.zoomScroll += zoomScrollStep {
+	w.zoomScroll += ev.DY
+	for ; w.zoomScroll <= -zoomScrollStep; w.zoomScroll += zoomScrollStep {
 		w.zoomIn()
 	}
-	for ; g.zoomScroll >= zoomScrollStep; g.zoomScroll -= zoomScrollStep {
+	for ; w.zoomScroll >= zoomScrollStep; w.zoomScroll -= zoomScrollStep {
 		w.zoomOut()
 	}
 	return true
@@ -93,6 +93,6 @@ func (w *workspace) wheelZoom(ev ui.ScrollEvent) bool {
 
 // pinchZoom zooms with a touchpad's pinch.
 func (w *workspace) pinchZoom(p ui.Pinch) {
-	w.group().zoomScroll = 0
+	w.zoomScroll = 0
 	w.setTextSize(w.textSize() * p.Scale)
 }

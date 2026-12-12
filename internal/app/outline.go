@@ -58,7 +58,7 @@ func (n *note) hasOutline() bool {
 	n.ws.ver.Get()
 	n.ws.group().ver.Get()
 	n.ver.Get()
-	return !n.ws.sticky && n.ws.group().outlineOn() && (isMarkdown(n.path) || n.path == "" && n.preview)
+	return !n.paper && !n.ws.sticky && n.ws.group().outlineOn() && (isMarkdown(n.path) || n.path == "" && n.preview)
 }
 
 // docView makes n's editor and, at its right, its outline when it has

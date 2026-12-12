@@ -10,8 +10,30 @@ import (
 // A tab can leave its window, as in browsers: dragged out and let go
 // past the window's edge, it opens in a window of its own there, or joins
 // the window of NotepadGo it was let go over. Dropped on another tab of
-// its window, it takes that tab's place. The windows share the session,
-// the zoom and word wrap, which their group holds.
+// its window, it takes that tab's place. The windows share the session
+// and word wrap. Normal windows and sticky notes have separate appearances.
+
+type editorAppearance struct {
+	FontSize   float32    `json:"fontSize,omitempty"` // zero means default zoom
+	FontFamily string     `json:"fontFamily,omitempty"`
+	Paper      paperStyle `json:"paper,omitzero"`
+}
+
+// Resolve this on use: a workspace can switch between the two window types.
+func (w *workspace) appearance() *editorAppearance {
+	g := w.group()
+	if w.sticky {
+		return &g.sticky
+	}
+	return &g.normal
+}
+
+// Bind to both changes in settings and changes in this window's type.
+func (w *workspace) trackedAppearance() *editorAppearance {
+	w.group().ver.Get()
+	w.ver.Get()
+	return w.appearance()
+}
 
 // group is the app's windows and what they share. Main thread only.
 type group struct {
@@ -25,17 +47,14 @@ type group struct {
 	quitting bool     // the app quits: its windows close, keeping their tabs
 	discard  bool     // quit without keeping unsaved changes
 
-	wrap       *bool   // View > Word Wrap for every tab; nil: Markdown only
-	outline    *bool   // View > Outline for every window; nil: on
-	fontSize   float32 // the size of the text the zoom gives; 0: the default
-	fontFamily string  // empty uses the editor's default
-	zoomScroll float32 // a precise scroll with Ctrl held, short of a step
+	wrap           *bool // View > Word Wrap for every tab; nil: Markdown only
+	outline        *bool // View > Outline for every window; nil: on
+	normal, sticky editorAppearance
 
 	// outlineWidth is how wide the outline is, in every window.
 	outlineWidth *ui.Signal[float32]
 
-	// ver counts the changes of what every window shows alike, the zoom
-	// and word wrap, for the bindings that show them (redraw).
+	// ver counts changes to shared settings for the bindings that show them.
 	ver *ui.Signal[uint64]
 
 	// show makes the window of w, at pos when not nil, width by height
@@ -49,7 +68,8 @@ type group struct {
 var notepad *group
 
 func newGroup(s *session) *group {
-	return &group{session: s, ver: ui.NewSignal[uint64](0), outlineWidth: ui.NewSignal[float32](outlineWidth)}
+	defaults := editorAppearance{Paper: defaultPaper()}
+	return &group{session: s, normal: defaults, sticky: defaults, ver: ui.NewSignal[uint64](0), outlineWidth: ui.NewSignal[float32](outlineWidth)}
 }
 
 // newWorkspace adds a workspace to g, without its window yet.

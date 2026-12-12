@@ -183,6 +183,96 @@ func TestQuickOpen(t *testing.T) {
 	}
 }
 
+func TestChangeVisibleFont(t *testing.T) {
+	registerPaperFonts()
+	for _, tc := range []struct {
+		name, family string
+		paper, panel bool
+	}{
+		{"plain", "Dancing Script", false, false},
+		{"paper", "Dancing Script", true, false},
+		{"paper-panel", "Times New Roman", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.panel && !slices.ContainsFunc(ui.FontFamilies(), func(f ui.FontFamily) bool { return f.Name == tc.family }) {
+				t.Skipf("%s is not installed", tc.family)
+			}
+			dir := t.TempDir()
+			w := newGroup(nil).newWorkspace()
+			n := testNote(t, filepath.Join(dir, "sample.txt"), "Nét chữ, nết người\nHello everyone! 0123456789\nWWWiii ABC abc")
+			w.add(n, false)
+			sticky := w.noteWith(testNote(t, filepath.Join(dir, "sticky.txt"), "todo"))
+			sticky.setFont("Arial")
+			if tc.paper {
+				w.setFont("Consolas")
+				n.setPaper(true, tc.panel)
+			}
+			tt := ui.NewTester(w.view, 900, 680)
+			defer tt.Close()
+			tt.Frame()
+			tt.Frame()
+			initial := n.code.Font.Family
+			before := tt.Image()
+			paperSnapshot(t, tt, tc.name+"-before")
+			runPalette(t, tt, "change font")
+			family := tc.family
+			tt.Type(family)
+			for deadline := time.Now().Add(4 * time.Second); !tt.HasText(family) && time.Now().Before(deadline); {
+				time.Sleep(10 * time.Millisecond)
+				tt.Frame()
+			}
+			if !tt.HasText(family) {
+				t.Fatalf("font not in palette: %v", tt.Texts())
+			}
+			if tc.panel {
+				if err := tt.Click(family); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				tt.Key(0, ui.KeyEnter)
+			}
+			tt.Frame()
+			tt.Frame()
+			paperSnapshot(t, tt, tc.name+"-after")
+			if tc.panel && !tt.HasText(family) {
+				t.Fatal("paper settings did not show the selected font")
+			}
+			if n.code.Font.Family != family || sticky.active().look().family != "Arial" {
+				t.Fatalf("editor=%v, sticky=%v, appearance=%+v", n.code.Font, sticky.active().look().family, w.appearance())
+			}
+			// Inspect the text area away from the gutter and blinking caret.
+			after := tt.Image()
+			changed := 0
+			for y := 40; y < 180; y++ {
+				for x := 95; x < 400; x++ {
+					if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+						changed++
+					}
+				}
+			}
+			if changed < 100 {
+				t.Fatalf("font selection only changed %d pixels", changed)
+			}
+			if tc.paper {
+				n.setPaper(false, false)
+				tt.Frame()
+				if n.code.Font.Family != "Consolas" {
+					t.Fatal("paper font overwrote regular editor font")
+				}
+				n.setPaper(true, false)
+				tt.Frame()
+				if n.code.Font.Family != family {
+					t.Fatal("lost chosen font when returning to paper")
+				}
+			}
+			runPalette(t, tt, "reset font")
+			if n.code.Font.Family != initial || sticky.active().look().family != "Arial" {
+				t.Fatalf("reset changed the wrong font: %v", n.code.Font)
+			}
+		})
+	}
+}
+
 func TestFontPalette(t *testing.T) {
 	dir := t.TempDir()
 	w := newGroup(newSession(filepath.Join(dir, "session"))).newWorkspace()
@@ -200,7 +290,7 @@ func TestFontPalette(t *testing.T) {
 	}
 	r := newGroup(w.group().session).newWorkspace()
 	r.restore()
-	if r.group().fontFamily != "Consolas" {
+	if r.appearance().FontFamily != "Consolas" {
 		t.Fatal("font not restored")
 	}
 	runPalette(t, tt, "change font")

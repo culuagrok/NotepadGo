@@ -48,6 +48,7 @@ type sessionTab struct {
 	// changed since, under unsaved changes, comes back in conflict.
 	Stamp   textfile.Stamp `json:"stamp"`
 	Preview bool           `json:"preview,omitempty"`
+	Paper   bool           `json:"paper,omitempty"`
 }
 
 // sessionWindow is a window as the session keeps it: its tabs, the one it
@@ -72,9 +73,10 @@ type sessionData struct {
 	// Active and Tabs are the one window of version 1.
 	Active int          `json:"active,omitempty"`
 	Tabs   []sessionTab `json:"tabs,omitempty"`
-	// FontSize is the size of the text the zoom gives; 0 is the default.
-	FontSize   float32 `json:"fontSize,omitempty"`
-	FontFamily string  `json:"fontFamily,omitempty"`
+	// Keep normal settings at the top level for older sessions. An absent
+	// sticky appearance means both window types had the same settings.
+	editorAppearance
+	StickyAppearance *editorAppearance `json:"stickyAppearance,omitempty"`
 	// WordWrap is View > Word Wrap, absent until it is first toggled.
 	WordWrap *bool `json:"wordWrap,omitempty"`
 	// Outline is View > Outline, absent until it is first toggled, and
@@ -221,9 +223,28 @@ func (g *group) touch() {
 	time.AfterFunc(sessionDelay, func() { mygo.RunOnMain(g.saveSession) })
 }
 
+func (a editorAppearance) forSession() editorAppearance {
+	if a.Paper == defaultPaper() {
+		a.Paper = paperStyle{}
+	}
+	return a
+}
+
+func (a editorAppearance) normalized() editorAppearance {
+	a.Paper = a.Paper.normalized()
+	if a.FontSize != 0 {
+		a.FontSize = min(max(a.FontSize, minTextSize), maxTextSize)
+	}
+	return a
+}
+
 // snapshot is the session as the windows are now.
 func (g *group) snapshot() (sessionData, map[string]backup) {
-	d := sessionData{Version: 2, FontSize: g.fontSize, FontFamily: g.fontFamily, WordWrap: g.wrap, Outline: g.outline}
+	d := sessionData{Version: 2, editorAppearance: g.normal.forSession(), WordWrap: g.wrap, Outline: g.outline}
+	if g.sticky != g.normal {
+		sticky := g.sticky.forSession()
+		d.StickyAppearance = &sticky
+	}
 	if wd := g.outlineWidth.Peek(); wd != outlineWidth {
 		d.OutlineWidth = wd
 	}
@@ -231,7 +252,7 @@ func (g *group) snapshot() (sessionData, map[string]backup) {
 	for _, w := range g.windows {
 		sw := sessionWindow{Sticky: w.sticky, Pinned: w.pinned, Color: w.color}
 		for i, n := range w.notes {
-			if n.path == "" && n.text == "" {
+			if n.path == "" && n.text == "" && !n.paper {
 				continue // an empty untitled tab has nothing to keep
 			}
 			if i == w.cur {
@@ -240,7 +261,7 @@ func (g *group) snapshot() (sessionData, map[string]backup) {
 			sw.Tabs = append(sw.Tabs, sessionTab{
 				ID: n.id, Path: n.path, Name: n.name,
 				Encoding: n.encoding, EOL: n.lineEnding, SavedEncoding: n.saved.Encoding,
-				Edited: n.edited, Stamp: n.stamp, Preview: n.preview,
+				Edited: n.edited, Stamp: n.stamp, Preview: n.preview, Paper: n.paper,
 			})
 			if n.edited {
 				texts[n.id] = backup{n.rev, n.text}
@@ -355,9 +376,10 @@ func (w *workspace) restore() {
 		log.Println("session:", err)
 		return
 	}
-	g.fontFamily = d.FontFamily
-	if d.FontSize != 0 {
-		g.fontSize = min(max(d.FontSize, minTextSize), maxTextSize)
+	g.normal = d.editorAppearance.normalized()
+	g.sticky = g.normal
+	if d.StickyAppearance != nil {
+		g.sticky = d.StickyAppearance.normalized()
 	}
 	g.wrap = d.WordWrap
 	g.outline = d.Outline
@@ -416,7 +438,7 @@ func (w *workspace) restoreTab(t sessionTab) *note {
 	}
 	var n *note
 	if t.Path == "" {
-		if !hasText {
+		if !hasText && (!t.Paper || t.Edited) {
 			return nil
 		}
 		n = newNote("", untitledFile(), textfile.Stamp{})
@@ -440,6 +462,7 @@ func (w *workspace) restoreTab(t sessionTab) *note {
 	}
 	n.id = t.ID
 	n.preview = t.Preview
+	n.paper = t.Paper
 	if hasText {
 		n.setText(text)
 		n.encoding, n.lineEnding = textfile.EncodingByID(t.Encoding).ID, textfile.LineEndingByID(t.EOL).ID

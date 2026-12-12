@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -9,6 +10,84 @@ import (
 
 	"notepad/internal/textfile"
 )
+
+func TestStickyLegacyFont(t *testing.T) {
+	dir := t.TempDir()
+	legacy := `{"version":2,"fontFamily":"Consolas","fontSize":16}`
+	if err := os.WriteFile(filepath.Join(dir, "session.json"), []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	g := newGroup(newSession(dir))
+	w := g.newWorkspace()
+	w.restore()
+	if g.normal.FontFamily != "Consolas" || g.normal.FontSize != 16 || g.sticky != g.normal {
+		t.Fatalf("lost legacy settings: normal %+v, sticky %+v", g.normal, g.sticky)
+	}
+	sticky := g.newWorkspace()
+	sticky.sticky = true
+	sticky.setFont("")
+	sticky.resetZoom()
+	if err := w.saveSessionNow(); err != nil {
+		t.Fatal(err)
+	}
+	r := newGroup(newSession(dir))
+	r.newWorkspace().restore()
+	if r.normal != g.normal || r.sticky.FontFamily != "" || r.sticky.FontSize != 0 {
+		t.Fatalf("lost sticky reset: normal %+v, sticky %+v", r.normal, r.sticky)
+	}
+}
+
+func TestStickyFontIsolation(t *testing.T) {
+	dir := t.TempDir()
+	g := newGroup(newSession(filepath.Join(dir, "Session")))
+	desk := g.newWorkspace()
+	desk.add(testNote(t, filepath.Join(dir, "draft.txt"), "draft"), false)
+	sticky := desk.noteWith(testNote(t, filepath.Join(dir, "todo.txt"), "todo"))
+	main := ui.NewTester(desk.view, 900, 480)
+	defer main.Close()
+	note := ui.NewTester(sticky.view, 340, 340)
+	defer note.Close()
+	check := func(deskFamily string, deskSize float32, stickyFamily string, stickySize float32) {
+		t.Helper()
+		main.Frame()
+		note.Frame()
+		if f := desk.active().code.Font; f.Family != deskFamily || f.Size != deskSize {
+			t.Fatalf("normal font = %v, want %q at %v", f, deskFamily, deskSize)
+		}
+		if f := sticky.active().code.Font; f.Family != stickyFamily || f.Size != stickySize {
+			t.Fatalf("sticky font = %v, want %q at %v", f, stickyFamily, stickySize)
+		}
+	}
+	check("", defaultTextSize, "", defaultTextSize)
+	desk.setFont("Consolas")
+	desk.zoomIn()
+	check("Consolas", defaultTextSize+1, "", defaultTextSize)
+	sticky.setFont("Arial")
+	sticky.zoomOut()
+	check("Consolas", defaultTextSize+1, "Arial", defaultTextSize-1)
+	runPalette(t, main, "reset font")
+	desk.resetZoom()
+	check("", defaultTextSize, "Arial", defaultTextSize-1)
+	sticky.setSticky(false)
+	check("", defaultTextSize, "", defaultTextSize)
+	sticky.setSticky(true)
+	check("", defaultTextSize, "Arial", defaultTextSize-1)
+
+	if err := desk.saveSessionNow(); err != nil {
+		t.Fatal(err)
+	}
+	restored := newGroup(g.session)
+	restored.newWorkspace().restore()
+	if len(restored.windows) != 2 {
+		t.Fatal("missing window after restore")
+	}
+	if l := restored.windows[0].active().look(); l.family != "" || l.size != defaultTextSize {
+		t.Fatalf("normal font after restore: %+v", l)
+	}
+	if l := restored.windows[1].active().look(); l.family != "Arial" || l.size != defaultTextSize-1 {
+		t.Fatalf("sticky font after restore: %+v", l)
+	}
+}
 
 // A tab opened as a sticky note goes to a window of its own, which shows
 // its text under a bar with its name and a pin, with no tabs and no status

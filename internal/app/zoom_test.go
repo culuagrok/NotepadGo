@@ -24,8 +24,8 @@ func TestZoom(t *testing.T) {
 	tt.Frame()
 	tt.Wheel(ui.Point{X: 450, Y: 200}, 0, 100, false, 0)
 	tt.Frame()
-	if w.group().fontSize != 0 {
-		t.Fatalf("the wheel alone zoomed to %v", w.group().fontSize)
+	if w.appearance().FontSize != 0 {
+		t.Fatalf("the wheel alone zoomed to %v", w.appearance().FontSize)
 	}
 	tt.HoldModifiers(ui.Ctrl)
 	tt.Wheel(ui.Point{X: 450, Y: 200}, 0, -100, false, ui.Ctrl) // over the editor, which can scroll
@@ -71,8 +71,8 @@ func TestZoom(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Frame()
-	if w.group().fontSize != 0 || tt.HasText("100%") {
-		t.Fatalf("after restoring: size %v, %q", w.group().fontSize, tt.Texts())
+	if w.appearance().FontSize != 0 || tt.HasText("100%") {
+		t.Fatalf("after restoring: size %v, %q", w.appearance().FontSize, tt.Texts())
 	}
 }
 

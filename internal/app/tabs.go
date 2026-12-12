@@ -44,7 +44,8 @@ type workspace struct {
 	color  string          // the color of its sticky note; "" the theme's
 	root   ui.Element      // the window's content
 
-	focusedAt uint64 // when it was last focused, as its group counts (focus)
+	focusedAt  uint64  // when it was last focused, as its group counts (focus)
+	zoomScroll float32 // precise Ctrl+scroll short of a step in this window
 
 	// ver counts the changes of the tabs, which of them shows, and what
 	// the window shows of it, for the bindings that show them (redraw).

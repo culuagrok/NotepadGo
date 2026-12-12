@@ -42,7 +42,7 @@ var (
 // liveOn reports whether n shows its live preview: a Markdown file's, or
 // an untitled document's, which then reads as Markdown.
 func (n *note) liveOn() bool {
-	return n.preview && (n.path == "" || isMarkdown(n.path))
+	return !n.paper && n.preview && (n.path == "" || isMarkdown(n.path))
 }
 
 // livePreview follows the text and the carets of n's editor with its

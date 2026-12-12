@@ -16,7 +16,7 @@ import (
 // releases its shortcuts and any pending search.
 func (w *workspace) palettes() {
 	files := w.filePalette()
-	fonts := w.fontPalette()
+	fonts := w.fontPalette("Change Font")
 	commands := command.NewState()
 	commands.Label = "Command Palette"
 	commands.Placeholder = "Search commands…"
@@ -30,6 +30,7 @@ func (w *workspace) palettes() {
 	openFiles := func() { files.Open.Set(true) }
 	openFonts := func() { fonts.Open.Set(true) }
 	ui.Shortcut(ui.Cmd, ui.KeyP, openFiles)
+	ui.Shortcut(ui.Cmd|ui.Alt, ui.KeyP, w.togglePaper)
 	// macOS keeps the native Window menu and its Cmd+M accelerator.
 	if runtime.GOOS != "darwin" {
 		ui.Shortcut(ui.Cmd, ui.KeyM, func() {
@@ -70,8 +71,22 @@ func (a *actions) add(title, detail, keywords string, key ui.KeyShortcut, run fu
 func (w *workspace) commands(openFiles, openFonts func()) actions {
 	var a actions
 	a.add("Quick Open…", "Search files and tabs by name", "file switch goto open recent", ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyP}, openFiles)
-	a.add("Change Font…", "Editor font for all windows", "font family typeface", ui.KeyShortcut{}, openFonts)
-	a.add("Reset Font", "Use the default editor font", "font family", ui.KeyShortcut{}, func() { w.setFont("") })
+	a.add("Paper Mode", "Toggle notebook paper for this tab", "notebook handwriting giấy vở ô ly", ui.KeyShortcut{Mods: ui.Cmd | ui.Alt, Key: ui.KeyP}, w.togglePaper)
+	a.add("Paper Settings…", "Choose ruling, ink and handwriting", "paper mode notebook grid handwriting dòng kẻ ô ly màu mực", ui.KeyShortcut{}, func() {
+		if n := w.active(); n != nil {
+			n.setPaper(true, true)
+		}
+	})
+	scope := "normal windows"
+	if w.sticky {
+		scope = "sticky notes"
+	}
+	mode := "Editor"
+	if n := w.active(); n != nil && n.paper {
+		mode = "Paper Mode"
+	}
+	a.add("Change Font…", mode+" font for "+scope, "font family typeface", ui.KeyShortcut{}, openFonts)
+	a.add("Reset Font", "Restore "+mode+" font for "+scope, "font family", ui.KeyShortcut{}, func() { w.setFont("") })
 	if menu != nil {
 		w.menuCommands(&a, menu.Items(), "")
 	}
@@ -215,15 +230,24 @@ func (w *workspace) editorCommands(a *actions) {
 }
 
 func (w *workspace) setFont(family string) {
+	// Change the font the active tab actually displays. Paper can override
+	// the editor face even when its settings panel is closed.
+	if n := w.active(); n != nil && n.paper {
+		if family == "" {
+			family = defaultPaper().Font
+		}
+		w.setPaperFont(family)
+		return
+	}
 	g := w.group()
-	g.fontFamily = family
+	w.appearance().FontFamily = family
 	g.touch()
 	g.redraw()
 }
 
-func (w *workspace) fontPalette() *command.State {
+func (w *workspace) fontPalette(label string) *command.State {
 	p := command.NewState()
-	p.Label = "Change Font"
+	p.Label = label
 	p.Placeholder = "Search installed fonts…"
 	fonts := ui.NewSignalFunc[[]command.Item](nil, nil)
 	post := ui.Current().Post
@@ -232,7 +256,7 @@ func (w *workspace) fontPalette() *command.State {
 			return
 		}
 		go func() {
-			items := []command.Item{{ID: "default", Title: "Default Font", Detail: "Editor default"}}
+			items := []command.Item{{ID: "default", Title: "Default Font"}}
 			for _, f := range ui.FontFamilies() {
 				detail := "Proportional"
 				if f.Monospaced {
