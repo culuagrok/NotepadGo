@@ -49,6 +49,13 @@ var Encodings = []Encoding{
 const DefaultEncoding = "utf-8"
 
 func EncodingByID(id string) Encoding {
+	// Additional save formats used only by palette conversions.
+	switch id {
+	case "iso-2022-jp":
+		return Encoding{id, "Japanese (ISO-2022-JP)", japanese.ISO2022JP}
+	case "utf-7":
+		return Encoding{id, "UTF-7", nil}
+	}
 	for _, e := range Encodings {
 		if e.ID == id {
 			return e
@@ -75,6 +82,9 @@ func DetectEncoding(b []byte) string {
 
 // DecodeText decodes b with the encoding id, dropping a byte order mark.
 func DecodeText(b []byte, id string) (string, error) {
+	if id == "utf-7" {
+		return decodeUTF7(string(b))
+	}
 	e := EncodingByID(id)
 	// Decoders of the BOM-aware Unicode encodings remove the BOM; strip it
 	// for plain UTF-8 too.
@@ -91,6 +101,9 @@ func DecodeText(b []byte, id string) (string, error) {
 // EncodeText encodes s with the encoding id. Characters the encoding can't
 // represent make it fail rather than being silently replaced.
 func EncodeText(s, id string) ([]byte, error) {
+	if id == "utf-7" {
+		return encodeUTF7(s), nil
+	}
 	e := EncodingByID(id)
 	out, err := e.Enc.NewEncoder().Bytes([]byte(s))
 	if err != nil {
