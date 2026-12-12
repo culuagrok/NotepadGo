@@ -5,7 +5,8 @@ go 1.27.3
 tool github.com/egoist/mygo/cmd/mygo
 
 require (
-	github.com/egoist/mygo v1.0.0-beta.6
+	github.com/dop251/goja v0.0.0-20261203221755-2444fb574d84
+	github.com/egoist/mygo v1.0.0-beta.11
 	golang.org/x/text v0.43.0
 )
 
@@ -13,7 +14,6 @@ require (
 	github.com/ProtonMail/go-crypto v1.4.1 // indirect
 	github.com/cloudflare/circl v1.6.2 // indirect
 	github.com/dlclark/regexp2/v2 v2.11.0 // indirect
-	github.com/dop251/goja v0.0.0-20261203221755-2444fb574d84 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
 	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect

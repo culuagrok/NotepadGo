@@ -79,7 +79,7 @@ func TestWindowFollowsLook(t *testing.T) {
 	var bg style.Color
 	tt := ui.NewTester(func() {
 		w.view()
-		ui.Effect(func() { th := ui.Current().Theme(); bg = th.Resolve(th.Background) })
+		ui.Effect(func() { bg = ui.Current().Theme().Resolve(style.Palette.Background) })
 	}, 900, 400)
 	tt.Frame()
 	for _, id := range []string{"paper", "gray", "midnight", "coffee", "mint"} {

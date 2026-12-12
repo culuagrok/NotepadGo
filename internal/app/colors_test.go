@@ -49,7 +49,7 @@ func TestNoteColorShows(t *testing.T) {
 	var bg style.Color
 	tt := ui.NewTester(func() {
 		w.view()
-		ui.Effect(func() { th := ui.Current().Theme(); bg = th.Resolve(th.Background) })
+		ui.Effect(func() { bg = ui.Current().Theme().Resolve(style.Palette.Background) })
 	}, 340, 300)
 	tt.Frame()
 	if want := coffeeTheme().Background; bg != want {
