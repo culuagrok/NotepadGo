@@ -12,9 +12,18 @@ NotepadGo is a minimalist text editor for **Windows, macOS and Linux**. Edit cod
 
 The native phone and tablet UI is in preview for Android and iOS. Tap **New note** to start typing. **Done** hides the keyboard and reveals Find, Paper and New note. Return to **Notes** to search titles and text. On wider screens the list stays beside the editor.
 
-Notes save in the app’s private storage. **Import** makes a local copy. Use **More → Export a copy** to put edits in a file outside the app. Export important notes before uninstalling or clearing app data. More also offers pinning, renaming, Markdown preview, heading navigation and Trash. Restore deleted notes from the Trash button in Notes.
+Notes save in the app’s private storage. **More** offers pinning, renaming, Markdown preview, headings and Trash. Restore deleted notes from the Trash button in Notes.
 
-Find mobile previews on the [Releases page](https://github.com/culuagrok/NotepadGo/releases). Use the APK for Android testing. The preview APK and AAB use a temporary debug key that can change between builds. Export notes before uninstalling a previous build. The unsigned IPA requires signing and provisioning for your iPhone or iPad.
+On the **beta.2 test branch**, you can also do the following.
+
+- **Open** a text file up to 4 MiB from Notes or your file manager. Autosave keeps a local copy. To update a writable file, choose **More → Save to original** and confirm. Reopen the file after restarting the app or if the provider revokes access. If the original changed, use **Export a copy** to preserve both versions. **Import** always creates an independent copy.
+- **Share text** from More. You can also share text into NotepadGo from another app. On iOS this requires the signed Share Extension described below. Shared text appears when you return to Notes.
+- **Backup & Restore** in the Notes header exports an unencrypted ZIP including Trash. Keep it private. Review the preview before choosing **Restore copies**. Restoring adds new copies every time. It leaves existing notes untouched. The limits are 5,000 notes, 8 MiB per note and 64 MiB total including the manifest.
+- **Checklist** above the keyboard inserts a Markdown task. Tap the box to check it off. Return continues a list and Return on an empty task ends it. Swipe the formatting row for links, indentation and other tools. For large files over 256 KiB, edit the Markdown source directly.
+
+Find published previews on the [Releases page](https://github.com/culuagrok/NotepadGo/releases). Builds on `test/mobile-beta2` are [Actions artifacts](https://github.com/culuagrok/NotepadGo/actions/workflows/mobile-beta.yml?query=branch%3Atest%2Fmobile-beta2) for seven days. They do not publish a release. Use the compressed ARM64 APK for compatible Android phones. The AAB retains ARM64, ARMv7 and x86-64 for store distribution. A temporary debug key can change between builds. **Export your notes before uninstalling an older version.** On beta.1, export each important note separately.
+
+The device IPA is unsigned. Provision and sign both the host (`com.culuagrok.notepadgo`) and the embedded Share Extension (`com.culuagrok.notepadgo.share`) for your device. Both signing profiles and signed entitlements need the App Group `group.com.culuagrok.notepadgo` to receive shared text. If changing identifiers, also update the group in both Swift sources. Sign the extension before signing the host.
 
 Build with the Android SDK, JDK and NDK, or with Xcode on macOS for iOS. The Android build uses a debug signing key unless you configure a release keystore. iOS device builds require signing.
 
@@ -25,6 +34,8 @@ go tool mygo build -platform ios
 ```
 
 See the [mobile UX plan and test scenarios](docs/mobile-ux.md). The desktop release packages below use the existing tabbed editor.
+
+For an iOS device build with inbound sharing, first run `python3 scripts/build-ios-share.py 1.1.0 2` on macOS and add `{"path":"build/Share.appex"}` to the `ios.extensions` array in `mygo.json`. Match the host version and build number. The [mobile workflow](.github/workflows/mobile-beta.yml) does this automatically. For a stable Android signing key on release branches, configure the Actions secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD`. Test branches always use the debug key.
 
 For maintainers, pushing a branch named `release/v1.1.0-beta.1` (using a new beta number for each release) starts the mobile builds and iPhone simulator test. GitHub Actions publishes a prerelease at that commit only after all checks pass. The simulator screenshots are available in the workflow run for seven days. Push `test/ios-simulator` to run only the simulator test.
 

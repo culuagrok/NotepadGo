@@ -14,15 +14,19 @@ Use one library called **Notes**. It replaces the tab strip, Quick Open and the 
 
 ## What the writer sees
 
+These screenshots come from the [beta.2 iPhone Simulator run](https://github.com/culuagrok/NotepadGo/actions/runs/49153142563).
+
+<img src="mobile-ios-checklist.png" width="290" alt="Checklist with Vietnamese and Japanese text and the formatting row above the keyboard"> <img src="mobile-ios-backup.png" width="290" alt="Backup and restore sheet with ZIP export and restore actions">
+
 | Moment | Layout and behavior |
 | --- | --- |
-| First launch | Show an empty Notes screen with “Start your first note” and the same **New note** and **Import** actions used later. No tutorial or permission request. |
+| First launch | Show “Start your first note” with **Open**, **Import** and **New note**. The archive button beside Trash opens **Backup & Restore**. |
 | Browsing | Search titles and text above a single list. Pinned first, then most recently edited, with no duplicates. Show a title, one line of context and the last edit time. A match in the body replaces the snippet with the matching line. Empty results offer Clear search. Preserve query and scroll on return. |
 | New note | Focus the blank editor and raise the keyboard immediately. Use the first nonblank line as the display title until renamed. A custom title is metadata. Never insert it into the file. Drop only untouched empty drafts on exit. |
 | Reading | Top row has Back to Notes, title, local save status and More. Keep **Find**, **Paper** and **New note** within thumb reach at the bottom. A tap in text places the caret there. Scrolling alone never starts editing. |
-| Writing | Replace the bottom actions with **Undo**, **Redo**, **Find** and **Done** just above the keyboard. Done dismisses input and retains position. Keep the caret and one line of context visible. No persistent line numbers or status strip. |
+| Writing | Place a horizontally scrollable Markdown toolbar above **Undo**, **Redo**, **Find** and **Done**. Formatting retains focus and supports undo. Done dismisses input and retains position. In reading mode, tapping a checklist box keeps the keyboard closed. |
 | Finding | Replace the action row with a query, current/total count, previous, next and close. Start with selected text when available. Wrap in both directions. On close, keep the current match in view and restore the previous keyboard state. Show “No matches” and disable stepping when empty. |
-| More | Show a bottom sheet with Rename, Pin or Unpin, Export a copy, Document details, and Move to Trash. Details includes encoding, line endings, line and character counts. Trash offers immediate Undo and a restore list in Notes. Require confirmation for permanent deletion. |
+| More | Show note details, Rename, Pin or Unpin, Share text, Export a copy and Move to Trash. Offer Save to original only for files opened with write access. Confirm replacement and permanent deletion. |
 
 **Back behavior** follows the visible layer. Dismiss the top sheet or system keyboard first, then Find, then the document. Back from Notes follows the system. Provide visible alternatives to edge gestures and long presses. Switching documents restores each selection, scroll anchor, mode and in-memory undo stack independently.
 
@@ -42,6 +46,8 @@ Treat these as different promises. **Saved on device** means the latest revision
 2. **Autosave** checkpoints changed revisions during typing and on navigation and suspension. Keep the last good revision until the next write commits. Never let an older completion mark newer edits saved. Show “Saving…” only for slow writes. On failure, keep the text in memory with “Couldn’t save on device” plus Retry and Export a copy. Never silently discard a failed draft.
 3. **Export a copy** encodes a snapshot and presents the system destination picker. New notes default to UTF-8 and LF. If text cannot be encoded, offer a UTF-8 copy or Cancel. Distinguish cancellation from failure. Never report success before the picker completes.
 4. **Resume** restores the last durable text, stable ID, mode and position. Clamp stale positions. If the last note is unavailable, return to Notes with a recovery message. Do not promise recovery of keystrokes still pending when the process was killed.
+5. **Open** asks the document provider for a file. Preserve its encoding and line endings. Keep permission to update the original in memory for this session. Check the current bytes against the digest captured when the document opened or was last saved. If they differ, refuse the write and offer export. Android providers control how a write is committed, so keep a separate copy of important files.
+6. **Backup & Restore** includes Trash. Preview the ZIP before importing. Allocate fresh IDs for each restored note and body. Keep unsaved changes in existing editors and report success only after the local index commits.
 
 ## Delivery order
 
@@ -61,7 +67,7 @@ Treat these as different promises. **Saved on device** means the latest revision
 
 ## Validation before release
 
-The Notes and tablet screenshots in the README come from the native MyGo tester. The Paper Mode screenshot comes from an Android 13 emulator after closing the app process and reopening the saved note. The emulator also exercised the system keyboard and the Files picker. Physical-device and iOS validation remain open.
+The Notes and tablet screenshots in the README come from the native MyGo tester. The Paper Mode screenshot comes from an Android 13 emulator after closing the app process and reopening the saved note. The emulator also exercised the system keyboard and the Files picker. The [iPhone Simulator test](../scripts/ios-smoke.py) exercises the editor and relaunch flow. Check document providers, sharing and keyboards on physical devices before release.
 
 Run a short observed trial with five writers using their usual keyboard. Aim for at least four to finish each task unaided. Treat any loss of a confirmed save or unintended overwrite as a release blocker.
 
@@ -69,5 +75,8 @@ Run a short observed trial with five writers using their usual keyboard. Aim for
 2. Find a phrase in an older note, edit it, switch notes, return and undo only that edit.
 3. Import a CRLF file, change it, explain where the edit lives and export it under another name. Compare the original and exported bytes. Repeat with an unrepresentable character and a cancelled picker.
 4. Delete a pinned note and recover it. Simulate a failed write, retry, then kill the process after “Saved on device” and reopen.
+5. Open a writable document, edit it and cancel Save to original. Verify that its bytes are unchanged. Confirm once, verify the new content, then make an external change and confirm again. The external change must survive.
+6. Share text into the app while closed and while running. Each share should add one note. Share it back out and compare the text. On iOS, use a signed app and extension with a shared App Group.
+7. Export a ZIP with a pinned note, a checklist and a deleted note. Preview and cancel, then restore once. Confirm the original notes and Trash still exist and edits to copies are independent.
 
 Use MyGo Tester for tap, scroll, focus, Back, repeated route changes and narrow layouts. Cover 320, 390 and 768 logical units, landscape, 200% text, both appearances and reduced motion. Check VoiceOver, TalkBack, hardware shortcuts, Vietnamese composition, Japanese conversion, emoji selection, keyboard insets and lifecycle events on real devices. Run desktop tests and MyGo vet after shared Go changes.
