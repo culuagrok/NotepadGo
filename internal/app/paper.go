@@ -4,6 +4,7 @@ import (
 	"embed"
 	"log"
 	"math"
+	"runtime"
 	"sync"
 
 	s "github.com/egoist/mygo/style"
@@ -17,13 +18,21 @@ import (
 var stationery embed.FS
 
 var registerPaperFonts = sync.OnceFunc(func() {
-	for _, file := range []string{"PatrickHand-Regular.ttf", "DancingScript.ttf"} {
-		data, err := stationery.ReadFile("fonts/" + file)
+	for _, font := range []struct{ file, family string }{
+		{"PatrickHand-Regular.ttf", "Patrick Hand"},
+		{"DancingScript.ttf", "Dancing Script"},
+	} {
+		data, err := stationery.ReadFile("fonts/" + font.file)
 		if err == nil {
-			err = ui.RegisterFont(data, "")
+			// Android assigns a generated name to an unnamed font.
+			family := ""
+			if runtime.GOOS == "android" {
+				family = font.family
+			}
+			err = ui.RegisterFont(data, family)
 		}
 		if err != nil {
-			log.Println("register handwriting font:", file, err)
+			log.Println("register handwriting font:", font.file, err)
 		}
 	}
 })

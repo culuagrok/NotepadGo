@@ -238,6 +238,10 @@ func showWindow(w *workspace, pos *mygo.Point, width, height int) {
 
 func Run() {
 	registerPaperFonts()
+	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
+		runMobile()
+		return
+	}
 	// A test build has settings, a session and a single instance of its
 	// own: PathUserData and the lock follow the app's name.
 	if testBuild {

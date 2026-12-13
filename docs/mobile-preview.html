@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NotepadGo · Mobile concept</title>
+<link rel="icon" href="../assets/icon.png">
+<style>
+@font-face{font-family:Hand;src:url(../internal/app/fonts/PatrickHand-Regular.ttf)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--ink:#202f29;--muted:#63716a;--line:#e6eae5;--green:#23694d;--mint:#e5f3ea}
+body{margin:0;color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif;
+ background:radial-gradient(ellipse at 84% 38%,#e0efe2,transparent 55%),#faf9f3}
+main{display:flex;justify-content:center;align-items:center;gap:clamp(40px,9vw,150px);min-height:100svh;padding:30px}
+button,input,textarea{font:inherit;color:inherit;border:0;background:none}
+button{cursor:pointer;min-height:48px;min-width:48px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;border-radius:14px}
+button:hover{background:#225d4810}
+button:disabled{opacity:.38;cursor:default}
+:focus-visible{outline:3px solid #28775d;outline-offset:-3px}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+aside{max-width:376px}
+.brand{display:flex;align-items:center;gap:12px;font-size:19px;font-weight:700;letter-spacing:-.5px}
+img{border-radius:25%}
+.brand small{margin-left:auto;color:var(--green);font:700 11px system-ui;letter-spacing:1.7px;text-transform:uppercase}
+h1{font:normal clamp(44px,5vw,68px)/1.03 Georgia,serif;letter-spacing:-.05em;margin:36px 0 18px}
+p{color:var(--muted);margin:0 0 28px;line-height:1.65}
+nav button{width:100%;justify-content:start;padding:12px 16px;gap:18px;margin:4px 0;text-align:left}
+nav button span{color:var(--muted);font:14px monospace}
+nav button[aria-current]{background:#ffffffd9;box-shadow:0 3px 16px #123b2010;color:var(--green)}
+nav button svg{margin-left:auto;visibility:hidden}
+nav button[aria-current] svg{visibility:visible}
+.foot{font-size:13px;margin:22px 0 0}
+#phone{position:relative;isolation:isolate;border:8px solid #23312b;box-shadow:0 0 0 2px #617168,0 30px 65px -20px #14442c55;
+ background:#fffefa;border-radius:46px;width:390px;height:clamp(640px,90svh,812px);overflow:hidden;display:flex;flex-direction:column}
+#phone:after{content:"";background:var(--ink);width:110px;height:4px;align-self:center;border-radius:8px;margin:10px 0}
+.system,header,footer,.find,label{display:flex;align-items:center}
+.system{justify-content:space-between;padding:13px 26px 3px;font-size:13px;font-weight:bold}
+.system svg{width:48px;height:16px}
+section{display:flex;flex-direction:column;flex:1;min-height:0}
+header{padding:6px 8px;gap:4px}
+#library header{padding:12px 20px}
+h2{font-size:32px;letter-spacing:-1.5px;margin:0}
+header img{margin-left:auto}
+label{background:#eef1eb;min-height:48px;margin:0 18px;border-radius:15px;padding:0 12px;gap:8px;color:var(--muted)}
+input{width:100%;min-width:0;min-height:48px;color:var(--ink)}
+#list{overflow:auto;flex:1;padding:0 12px 10px}
+h3{display:flex;align-items:center;gap:6px;color:var(--green);font-size:13px;font-weight:650;margin:20px 8px 4px}
+h3 svg{width:16px;height:16px}
+.row{width:100%;text-align:left;justify-content:start;gap:12px;padding:14px 8px}
+.row+.row{border-top:1px solid var(--line);border-radius:0}
+.tile{display:grid;place-items:center;flex:none;width:42px;height:48px;border-radius:12px;color:#336e54;background:var(--mint)}
+.gold{color:#8c5819;background:#fff0c7}
+.blue{color:#375fa0;background:#e8effc}
+.violet{color:#75518c;background:#f3eafa}
+.summary{flex:1;min-width:0}
+b,small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+b{font-weight:620;letter-spacing:-.25px}
+small,time{font-size:13px;color:var(--muted);font-weight:400}
+time{align-self:flex-start;padding-top:3px;font-size:12px}
+footer,.find{border-top:1px solid var(--line);padding:10px 14px 4px;justify-content:space-between;gap:4px;color:var(--green)}
+footer button{font-size:14px;padding:0 10px}
+.primary,.primary:hover{color:white;background:var(--green);padding:0 18px}
+.primary:hover{background:#18563d}
+#document header{border-bottom:1px solid var(--line);text-align:center}
+#document header button{color:var(--green)}
+mark{background:#ffedb8}
+mark.current{background:#ffc851}
+#results{white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
+textarea,#results{flex:1;padding:20px 18px;font:17px/1.6 "Segoe UI",system-ui,sans-serif;resize:none;min-height:0;caret-color:var(--green)}
+textarea:focus{outline:none}
+textarea::selection{background:#ffdf83;color:#362e13}
+.paper,#results.paper{font:23px/34px Hand,cursive;color:#573888;padding:17px 12px 17px 39px;background:
+ linear-gradient(90deg,transparent 29px,#c5737099 29px 30px,transparent 30px),
+ repeating-linear-gradient(transparent 0 33px,#95b2ca88 33px 34px) 0 14px local,#fff9e9}
+#paper[aria-pressed=true]{background:var(--mint)}
+.find{padding:8px;gap:0}
+.find input{background:#f1f3ef;border-radius:12px;padding:0 8px}
+output{white-space:nowrap;font-size:13px;padding:0 4px;max-width:74px;text-align:center}
+dialog{position:absolute;inset:auto 0 0;width:100%;max-width:none;margin:0;border:0;border-radius:26px 26px 0 0;padding:12px 18px 20px;color:var(--ink);box-shadow:0 -20px 120px #18352440}
+dialog button{width:100%;justify-content:start;padding:0 14px}
+dialog h3{margin-top:6px}
+#empty{text-align:center;padding:42px 0}
+#empty button{margin:8px auto;color:var(--green)}
+@media(max-width:820px){
+ main{flex-direction:column-reverse;justify-content:flex-end;gap:30px;padding:20px 10px}
+ aside{width:100%;padding:0 12px}
+ h1{font-size:40px;margin:20px 0 12px}
+ #phone{width:min(100%,390px)}
+}
+@media(max-width:440px){
+ main{padding:0 0 24px}
+ #phone{border:0;border-radius:0;width:100%;box-shadow:none;height:100dvh;min-height:260px}
+ .system,#phone:after{display:none}
+ footer{padding:8px 6px}
+ footer button{padding:0 6px;gap:4px}
+ .find{padding:4px}
+}
+</style>
+<main>
+<aside>
+  <div class="brand"><img src="../assets/icon.png" width="42" alt="">NotepadGo<small>Mobile concept</small></div>
+  <h1>A notebook<br>in your pocket.</h1>
+  <p>Open a note, type a few lines, then try the same words on ruled paper.</p>
+  <nav aria-label="Preview scenes">
+    <button id="browse"><span>01</span> Browse notes</button>
+    <button id="write"><span>02</span> Start writing</button>
+    <button id="locate"><span>03</span> Find a phrase</button>
+    <button id="ruled"><span>04</span> Try Paper Mode</button>
+  </nav>
+  <p class="foot">Interactive sketch · Sample edits reset on reload.<br>File actions and device storage are simulated.</p>
+</aside>
+<div id="phone">
+  <div class="system" aria-hidden="true">9:41<svg viewBox="0 0 48 16"><path d="M1 12v-1m4 1V8m4 4V5m4 7V2M18 6q5-5 10 0m-8 3q3-3 6 0m-3 3h.1"/><rect x="32" y="4" width="13" height="8" rx="2"/><path d="M47 7v2M35 8h7" stroke-width="4"/></svg></div>
+  <section id="library">
+    <header><h2>Notes</h2><img src="../assets/icon.png" width="40" alt="NotepadGo"></header>
+    <label><i data-icon="search"></i><input id="filter" type="search" placeholder="Search notes" aria-label="Search notes"></label>
+    <div id="list"></div>
+    <footer><button id="import"><i data-icon="import"></i>Import</button><button class="primary new"><i data-icon="plus"></i>New note</button></footer>
+  </section>
+  <section id="document" hidden>
+    <header>
+      <button id="back" aria-label="Back to Notes"><i data-icon="back"></i></button>
+      <div class="summary"><b id="title"></b><small>Preview only · In memory</small></div>
+      <button id="more" aria-label="More"><i data-icon="more"></i></button>
+    </header>
+    <textarea id="text" aria-label="Note text" placeholder="Start writing…"></textarea>
+    <div id="results" hidden></div>
+    <footer id="read">
+      <button class="search"><i data-icon="search"></i>Find</button>
+      <button id="paper"><i data-icon="paper"></i>Paper</button>
+      <button class="new primary"><i data-icon="plus"></i>New note</button>
+    </footer>
+    <footer id="edit" hidden>
+      <button id="undo" aria-label="Undo"><i data-icon="undo"></i></button>
+      <button id="redo" aria-label="Redo"><i data-icon="redo"></i></button>
+      <button class="search"><i data-icon="search"></i>Find</button>
+      <button id="done">Done</button>
+    </footer>
+    <div class="find" hidden id="finder">
+      <input type="search" id="query" aria-label="Find in note" placeholder="Find">
+      <output id="count"></output>
+      <button id="prev" aria-label="Previous match"><i data-icon="up"></i></button>
+      <button id="next" aria-label="Next match"><i data-icon="down"></i></button>
+      <button id="close" aria-label="Close Find"><i data-icon="close"></i></button>
+    </div>
+  </section>
+  <dialog id="sheet" aria-label="Note actions">
+    <h3>Note actions</h3>
+    <button id="pin"></button>
+    <button id="export">Export a copy (demo)</button>
+    <button id="cancel">Cancel</button>
+  </dialog>
+</div>
+</main>
+<script>
+const $ = id => document.getElementById(id)
+const paths = {
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
+  import:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  plus:'M12 4v16M4 12h16', back:'M15 5l-7 7 7 7', more:'M4 12h1m6 0h1m6 0h1',
+  arrow:'M4 12h16m-6-6 6 6-6 6', up:'M6 15l6-6 6 6', down:'M6 9l6 6 6-6',
+  note:'M5 3h10l4 4v14H5zM9 11h6m-6 4h4', paper:'M6 3h14v18H6zM3 7h5m-5 5h5m-5 5h5m4-9h4m-4 4h4',
+  pin:'M8 3h8l-1 8 4 4H5l4-4zM12 15v6', close:'M6 6l12 12M6 18 18 6',
+  undo:'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-2',
+  redo:'M15 5l5 5-5 5m5-5H10a5 5 0 0 0 0 10h2',
+  code:'M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16'
+}
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg')
+  svg.setAttribute('viewBox','0 0 24 24')
+  svg.setAttribute('aria-hidden','true')
+  svg.innerHTML = '<path d="'+paths[name]+'"/>'
+  return svg
+}
+document.querySelectorAll('[data-icon]').forEach(el => el.replaceWith(icon(el.dataset.icon)))
+document.querySelectorAll('nav button').forEach(el => el.append(icon('arrow')))
+
+function note(name='', body='', time='Now', color='', pinned=false, paper=false) {
+  return {name,body,time,color,pinned,paper,undo:[],redo:[],caret:0,scroll:0}
+}
+const trip = note('Hội An weekend.md',`Friday · Old town
+
+Walk along the river before sunset. Pick up lanterns at the night market.
+
+Saturday · By bike
+
+07:00  Coffee by the river
+08:30  Ride to An Bàng beach
+12:00  Lunch at the market
+
+Remember to bring the film camera and a spare roll.`,'9:12','gold',true)
+const notes = [
+  trip,
+  note('Field notes','The first rain of the season.\n\nThe whole street smells like wet leaves and coffee.','Tue','violet',true,true),
+  note('Groceries','Ginger, limes, jasmine rice\nFresh mint\nEggs','8:30'),
+  note('Palette.json','{\n  "mint": "#eef6f0",\n  "ink": "#1f3a2b"\n}','Mon','blue'),
+  note('Japanese practice','朝の散歩 · A morning walk\n夕方 · Evening','Sun','gold'),
+  note('Reading list','The Summer Book\nA Room of One’s Own','Fri','violet')
+]
+const area=$('text'), filter=$('filter'), list=$('list'), query=$('query'), results=$('results')
+let active=trip, mode='browse', returnMode, match=0, scroll=0
+const title = n => n.name || n.body.trim().split('\n')[0] || 'Untitled'
+function element(tag, value, cls='') {
+  const el=document.createElement(tag)
+  el.textContent=value
+  el.className=cls
+  return el
+}
+function renderList(){
+  list.replaceChildren()
+  const q=filter.value.trim().toLowerCase()
+  for(const pinned of [true,false]){
+    const group=notes.filter(n => n.pinned===pinned && (title(n)+'\n'+n.body).toLowerCase().includes(q))
+    if(!group.length) continue
+    const heading=element('h3',pinned?'Pinned':'Recent')
+    if(pinned) heading.prepend(icon('pin'))
+    list.append(heading)
+    for(const n of group){
+      const row=element('button','','row')
+      const tile=element('span','','tile '+n.color)
+      tile.append(icon(n.paper?'paper':n.name.endsWith('.json')?'code':'note'))
+      const summary=element('span','','summary')
+      const lines=n.body.split('\n').filter(s=>s.trim())
+      const snippet=lines.find(s=>s.toLowerCase().includes(q) && s.trim()!==title(n))
+      summary.append(element('b',title(n)),element('small',snippet || 'On this device'))
+      row.append(tile,summary,element('time',n.time))
+      row.onclick=()=>openNote(n)
+      list.append(row)
+    }
+  }
+  if(!list.children.length){
+    const empty=element('div','No notes found')
+    empty.id='empty'
+    const clear=element('button','Clear search')
+    clear.onclick=()=>{filter.value='';renderList();filter.focus()}
+    empty.append(clear)
+    list.append(empty)
+  }
+}
+function update(){
+  $('title').textContent=title(active)
+  $('undo').disabled=!active.undo.length
+  $('redo').disabled=!active.redo.length
+  $('paper').setAttribute('aria-pressed',active.paper)
+  for(const el of [area,results]) el.classList.toggle('paper',active.paper)
+  const scene=mode==='browse'?'browse':mode==='find'?'locate':active.paper?'ruled':'write'
+  document.querySelectorAll('nav button').forEach(btn=>{
+    if(btn.id===scene) btn.setAttribute('aria-current','step')
+    else btn.removeAttribute('aria-current')
+  })
+}
+function view(next){
+  $('sheet').close()
+  mode=next
+  $('library').hidden=mode!=='browse'
+  $('document').hidden=mode==='browse'
+  $('read').hidden=mode!=='read'
+  $('edit').hidden=mode!=='edit'
+  $('finder').hidden=results.hidden=mode!=='find'
+  area.hidden=mode==='find'
+  update()
+}
+function remember(){
+  if(mode==='browse') scroll=list.scrollTop
+  else if(mode!=='find'){active.caret=area.selectionStart;active.scroll=area.scrollTop}
+}
+function browse(){
+  remember()
+  view('browse')
+  renderList()
+  list.scrollTop=scroll
+}
+function openNote(n,edit=false){
+  remember()
+  active=n
+  area.value=n.body
+  view(edit?'edit':'read')
+  area.setSelectionRange(n.caret,n.caret)
+  area.scrollTop=n.scroll
+  if(edit) area.focus()
+}
+function changed(){
+  active.body=area.value
+  active.time='Now'
+  const i=notes.indexOf(active)
+  if(i>=0) notes.splice(i,1)
+  notes.unshift(active)
+  update()
+}
+area.onfocus=()=>view('edit')
+area.oninput=()=>{
+  if(active.body===area.value) return
+  active.undo.push(active.body)
+  active.redo.length=0
+  changed()
+}
+function historyStep(from,to){
+  if(!from.length) return
+  to.push(area.value)
+  area.value=from.pop()
+  changed()
+  area.focus()
+}
+$('undo').onclick=()=>historyStep(active.undo,active.redo)
+$('redo').onclick=()=>historyStep(active.redo,active.undo)
+$('done').onclick=()=>{area.blur();view('read')}
+$('paper').onclick=()=>{active.paper=!active.paper;update()}
+$('back').onclick=$('browse').onclick=browse
+filter.oninput=renderList
+document.querySelectorAll('.new').forEach(btn=>btn.onclick=()=>openNote(note(),true))
+
+function highlight(step=0){
+  const q=query.value
+  const chunks=q ? active.body.split(new RegExp('('+q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig')) : [active.body]
+  const total=(chunks.length-1)/2
+  match=step && total ? (match+step+total)%total : 0
+  $('count').textContent=total ? (match+1)+' / '+total : q?'No matches':''
+  $('prev').disabled=$('next').disabled=!total
+  results.replaceChildren()
+  chunks.forEach((part,i)=>results.append(i%2?element('mark',part,i===2*match+1?'current':''):document.createTextNode(part)))
+  const current=results.querySelector('.current')
+  if(current){
+    active.caret=chunks.slice(0,2*match+1).join('').length
+    results.scrollTop+=current.getBoundingClientRect().top-results.getBoundingClientRect().top-results.clientHeight/3
+  }
+}
+function find(sample){
+  returnMode=mode
+  remember()
+  query.value=sample || area.value.substring(area.selectionStart,area.selectionEnd)
+  view('find')
+  results.scrollTop=active.scroll
+  highlight()
+  query.focus()
+}
+document.querySelectorAll('.search').forEach(btn=>btn.onclick=()=>find())
+query.oninput=()=>highlight()
+$('prev').onclick=()=>highlight(-1)
+$('next').onclick=()=>highlight(1)
+$('close').onclick=()=>{
+  active.scroll=results.scrollTop
+  openNote(active,returnMode==='edit')
+}
+$('write').onclick=()=>{active.paper=false;openNote(active,true)}
+$('locate').onclick=()=>{openNote(trip);find('river')}
+$('ruled').onclick=()=>{active.paper=true;openNote(active)}
+$('more').onclick=()=>{
+  $('pin').textContent=active.pinned?'Unpin note':'Pin note'
+  $('sheet').show()
+}
+$('pin').onclick=()=>{active.pinned=!active.pinned;$('sheet').close()}
+$('cancel').onclick=()=>$('sheet').close()
+$('import').onclick=()=>alert('In the app, choose a text file to import a local copy. The original stays unchanged.')
+$('export').onclick=()=>{
+  $('sheet').close()
+  alert('In the app, choose where to export a copy. This sketch does not write files.')
+}
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    if($('sheet').open) $('sheet').close()
+    else if(mode==='find') $('close').click()
+    else if(mode==='edit') $('done').click()
+    else if(mode==='read') browse()
+  }
+})
+browse()
+</script>
+</html>

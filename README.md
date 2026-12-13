@@ -4,6 +4,30 @@
 
 NotepadGo is a minimalist text editor for **Windows, macOS and Linux**. Edit code, write Markdown or turn a plain text file into a handwritten notebook. Pin a note beside your work and pick up where you left off the next time you open the app.
 
+## Mobile preview
+
+| Notes | Paper Mode on Android | Tablet layout |
+| --- | --- | --- |
+| [![Pinned and recent notes](docs/mobile-notes.png)](docs/mobile-notes.png) | [![A restored handwritten note](docs/mobile-android.png)](docs/mobile-android.png) | [![Notes and editor side by side](docs/mobile-tablet.png)](docs/mobile-tablet.png) |
+
+The native phone and tablet UI is in preview for Android and iOS. Tap **New note** to start typing. **Done** hides the keyboard and reveals Find, Paper and New note. Return to **Notes** to search titles and text. On wider screens the list stays beside the editor.
+
+Notes save in the app’s private storage. **Import** makes a local copy. Use **More → Export a copy** to put edits in a file outside the app. Export important notes before uninstalling or clearing app data. More also offers pinning, renaming, Markdown preview, heading navigation and Trash. Restore deleted notes from the Trash button in Notes.
+
+Find mobile previews on the [Releases page](https://github.com/culuagrok/NotepadGo/releases). Use the APK for Android testing. The preview APK and AAB use a temporary debug key that can change between builds. Export notes before uninstalling a previous build. The unsigned IPA requires signing and provisioning for your iPhone or iPad.
+
+Build with the Android SDK, JDK and NDK, or with Xcode on macOS for iOS. The Android build uses a debug signing key unless you configure a release keystore. iOS device builds require signing.
+
+```sh
+go tool mygo build -platform android
+go tool mygo build -platform ios/simulator
+go tool mygo build -platform ios
+```
+
+See the [mobile UX plan and test scenarios](docs/mobile-ux.md). The desktop release packages below use the existing tabbed editor.
+
+For maintainers, pushing a branch named `release/v1.1.0-beta.1` (using a new beta number for each release) starts the mobile builds and iPhone simulator test. GitHub Actions publishes a prerelease at that commit only after all checks pass. The simulator screenshots are available in the workflow run for seven days. Push `test/ios-simulator` to run only the simulator test.
+
 ## Download
 
 Get the latest version from the [Releases page](https://github.com/culuagrok/NotepadGo/releases/latest).

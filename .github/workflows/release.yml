@@ -2,7 +2,8 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    # Mobile previews have a separate workflow and never replace Latest.
+    tags: ["v*", "!v*-beta.*"]
 
 permissions:
   contents: write

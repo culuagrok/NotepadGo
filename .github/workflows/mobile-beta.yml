@@ -1,0 +1,127 @@
+name: Mobile beta
+
+on:
+  push:
+    branches: ["release/v*-beta.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.parse.outputs.tag }}
+    steps:
+      - id: parse
+        run: |
+          tag="${GITHUB_REF_NAME#release/}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]] || exit 1
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  simulator:
+    needs: version
+    uses: ./.github/workflows/ios-smoke.yml
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test Go packages and check MyGo views
+        run: |
+          CGO_ENABLED=0 go test -count=1 ./...
+          go tool mygo vet .
+      - name: Build and verify Android packages
+        run: |
+          ndk=27.3.13750724
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" \
+            "build-tools;35.0.0" "build-tools;36.0.0" "ndk;$ndk"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ndk"
+          go tool mygo build -platform android -version "$TAG"
+          mkdir dist
+          cp build/android/*.apk "dist/NotepadGo-$TAG-android-debug-signed.apk"
+          cp build/android/*.aab "dist/NotepadGo-$TAG-android-debug-signed.aab"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/*.apk
+          unzip -tq dist/*.aab
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mobile-android
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  ios:
+    needs: version
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build unsigned iPhone and iPad package
+        run: |
+          version="${TAG#v}"
+          jq --arg build "${TAG##*.}" '.ios.distribution="unsigned" | .ios.buildNumber=$build' mygo.json > beta.json
+          mv beta.json mygo.json
+          go tool mygo build -platform ios -version "${version%-beta.*}"
+          mkdir dist
+          cp build/ios-arm64/*.ipa "dist/NotepadGo-$TAG-ios-unsigned.ipa"
+          unzip -tq dist/*.ipa
+          unzip -p dist/*.ipa Payload/NotepadGo.app/Info.plist | plutil -p -
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mobile-ios
+          path: dist/*.ipa
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [version, simulator, android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: mobile-*
+          merge-multiple: true
+          path: dist
+      - name: Publish mobile prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          cd dist
+          sha256sum *.apk *.aab *.ipa > SHA256SUMS.txt
+          cat > ../notes.md <<'EOF'
+          Try the native notes library, Unicode editing, autosave, search and Paper Mode on phones and tablets.
+
+          - **Android** — Install the APK to test. The APK and AAB use a temporary debug key. Export your notes before uninstalling an earlier build, as the signing key can change between builds.
+          - **iPhone and iPad** — The ARM64 IPA is unsigned. Sign and provision it for your device before installation.
+          - **Desktop** — The current stable desktop release is unchanged.
+          EOF
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "NotepadGo $TAG · Mobile preview" \
+            --notes-file ../notes.md *.apk *.aab *.ipa SHA256SUMS.txt

@@ -1,5 +1,6 @@
 build/
 build-test/
+.mygo/android/
 /notepad
 *.exe
 *.zip
