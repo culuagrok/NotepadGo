@@ -25,7 +25,9 @@ var mobileIcons = map[string]string{
 	"undo":   "M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-2",
 	"redo":   "M15 5l5 5-5 5m5-5H10a5 5 0 0 0 0 10h2",
 	"up":     "M6 15l6-6 6 6", "down": "M6 9l6 6 6-6", "close": "M6 6l12 12M6 18 18 6",
-	"pin": "M8 3h8l-1 8 4 4H5l4-4zM12 15v6",
+	"pin":    "M8 3h8l-1 8 4 4H5l4-4zM12 15v6",
+	"backup": "M3 6h18v4H3zM5 10v10h14V10M10 14h4",
+	"folder": "M3 6h6l2 2h10v11H3z",
 }
 
 var mobileSymbols = map[string]*ui.SVG{}
@@ -65,6 +67,18 @@ func mobileAction(icon, label string, action func()) ui.Element {
 	})
 }
 
+func mobileCompactAction(icon, label string, compact func() bool, action func()) ui.Element {
+	c := ui.Current()
+	return ui.ButtonBase().Label(label).Style(s.Direction(s.Horizontal), s.MinHeight(48), s.MinWidth(48), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+		s.Padding(8, 10), s.Gap(6), s.Radius(14), s.TextColor(s.Palette.Accent), s.Pressed(s.Background(s.Palette.SurfacePressed)), s.Hover(s.Background(s.Palette.SurfaceHover))).
+		OnClick(action).Children(func() {
+		mobileIcon(icon)
+		ui.Text(label).Style(s.FontWeight(s.Semibold)).Hidden(func() bool {
+			return compact() || c.Preferences().TextScale > 1.25 || c.Size().Get().Width < 380
+		})
+	})
+}
+
 func mobileDivider() {
 	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border), s.NoShrink(true))
 }
@@ -89,6 +103,12 @@ func (a *mobileApp) view() {
 		c.SetThemes(light.WithPreferences(p), dark.WithPreferences(p))
 	})
 	a.after, a.post, a.toast = c.After, c.Post, c.Toast
+	c.Post(a.receive)
+	ui.Watch(a.picker.Get, func(busy, was bool) {
+		if was && !busy {
+			c.Post(a.receive)
+		}
+	})
 	size := c.Size()
 	wide := ui.NewMemo(func() bool { return size.Get().Width >= 720 && c.Preferences().TextScale <= 1.25 })
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
@@ -116,7 +136,12 @@ func (a *mobileApp) view() {
 							return s.Width(280)
 						}
 						return s.Width(s.Fill)
-					})).Children(func() { a.library(func() bool { return wide.Get() || a.active.Get() == nil }) })
+					})).Children(func() {
+					a.library(
+						func() bool { return wide.Get() || a.active.Get() == nil },
+						func() bool { return wide.Get() && a.active.Get() != nil },
+					)
+				})
 				ui.Show(func() bool { return wide.Get() && a.active.Get() != nil }, func() {
 					ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
 				})
@@ -131,12 +156,14 @@ func (a *mobileApp) view() {
 	})
 }
 
-func (a *mobileApp) library(visible func() bool) {
+func (a *mobileApp) library(visible, compact func() bool) {
 	owl, _ := ui.DecodeBitmap(art.Icon)
 	showTrash := a.trashSheet()
+	showBackup := a.backupSheet()
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(12, 12, 8, 18), s.Gap(10)).Children(func() {
-		ui.Image(owl).Style(s.Width(36), s.Height(36))
-		ui.Text("Notes").Style(s.Grow(1), s.FontSize(30), s.FontWeight(s.Bold))
+		ui.Image(owl).Style(s.Width(36), s.Height(36), s.NoShrink(true))
+		ui.Text("Notes").Style(s.Grow(1), s.MinWidth(0), s.MaxLines(1), s.FontSize(30), s.FontWeight(s.Bold))
+		mobileButton("backup", "Backup & Restore", showBackup)
 		mobileButton("trash", "Trash", showTrash)
 	})
 	ui.Row().Style(s.Width(s.Fill), s.Padding(4, 14), s.Align(s.Center)).Children(func() {
@@ -159,7 +186,10 @@ func (a *mobileApp) library(visible func() bool) {
 		})
 	})
 	mobileBar(func() {
-		mobileAction("import", "Import", a.importFile).Disabled(a.picker)
+		ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+			mobileCompactAction("folder", "Open", compact, a.openDocument).Disabled(a.picker)
+			mobileCompactAction("import", "Import", compact, a.importFile).Disabled(a.picker)
+		})
 		a.newButton()
 	})
 }

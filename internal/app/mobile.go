@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -11,12 +12,14 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"notepad/internal/documents"
 	"notepad/internal/textfile"
 )
 
 type mobileNote struct {
 	mobileRecord
-	editor *note // allocated on first open, retains undo independently
+	editor   *note           // allocated on first open, retains undo independently
+	original *mobileOriginal // session only, never stored or restored from a backup
 }
 
 func (d *mobileNote) title() string {
@@ -57,6 +60,10 @@ type mobileApp struct {
 	after      func(time.Duration, func()) func()
 	post       func(func())
 	toast      func(string)
+	incoming   []string
+	pending    bool
+	inboxFiles []string
+	backup     *mobileBackupController
 }
 
 func newMobileApp() *mobileApp {
@@ -68,8 +75,28 @@ func newMobileApp() *mobileApp {
 }
 
 func runMobile() {
+	var app *mobileApp
+	var paths []string
+	if runtime.GOOS == "ios" {
+		mygo.App.OnOpenFile(func(path string) {
+			if app == nil {
+				paths = append(paths, path)
+				return
+			}
+			app.incoming = append(app.incoming, path)
+			app.receive()
+		})
+	}
 	mygo.App.WhenReady(func() {
 		a := newMobileApp()
+		app, a.incoming = a, paths
+		if runtime.GOOS == "android" {
+			a.pending = true // Include the launch intent, before the listener was installed.
+			documents.OnPending(func() { a.pending = true; a.receive() })
+		} else if runtime.GOOS == "ios" {
+			a.pending = true
+			mygo.Power.OnResume(func() { a.pending = true; a.receive() })
+		}
 		a.loading.Set("Opening notes…")
 		a.ws.win = mygo.NewWindow(mygo.WindowOptions{Title: appName, Content: ui.View(a.view)})
 		mygo.SystemBars.SetStyle(mygo.BarStyleAuto)
@@ -104,6 +131,7 @@ func (a *mobileApp) load() {
 			a.store = store
 			a.restore(data)
 			a.loading.Set("")
+			a.receive()
 		})
 	}()
 }
@@ -228,14 +256,21 @@ func (a *mobileApp) checkpoint() {
 			a.saved.Set("Saving…")
 		}
 	})
-	store, post := a.store, a.post
+	store, post, inbox := a.store, a.post, a.inboxFiles
 	go func() {
 		err := store.save(seq, data)
+		if err == nil {
+			removeInboxFiles(inbox)
+		}
 		post(func() {
 			if seq != a.revision {
 				return
 			}
 			a.failed.Set(err != nil)
+			if err == nil {
+				a.inboxFiles = nil
+			}
+			a.backupSaved(err)
 			if err != nil {
 				log.Println("save notes:", err)
 				a.saved.Set("Couldn’t save on device")

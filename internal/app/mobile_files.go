@@ -38,10 +38,17 @@ func (a *mobileApp) importFile() {
 }
 
 func (a *mobileApp) importCopy(name string, f textfile.File) {
+	a.addDocument(name, f, nil, true)
+}
+
+func (a *mobileApp) addDocument(name string, f textfile.File, original *mobileOriginal, imported bool) {
 	d := &mobileNote{mobileRecord: mobileRecord{ID: newID(), Body: newID(), Modified: time.Now(),
-		Name: name, Text: f.Text, Encoding: f.Encoding, EOL: f.EOL, Preview: isMarkdown(name)}}
+		Name: name, Text: f.Text, Encoding: f.Encoding, EOL: f.EOL, Preview: isMarkdown(name)}, original: original}
 	a.notes = append(a.notes, d)
-	a.imported = d
+	a.imported = nil
+	if imported {
+		a.imported = d
+	}
 	a.list.Update(inc)
 	a.open(d)
 }

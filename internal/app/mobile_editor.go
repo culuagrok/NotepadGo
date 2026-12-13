@@ -61,6 +61,13 @@ func (a *mobileApp) document(d *mobileNote) {
 		return s.Padding(12, 8)
 	})).Children(func() {
 		n.paperSheet(func() {
+			prevInput := n.code.OnInput
+			n.code.OnInput = func(ev editor.InputEvent) bool {
+				if prevInput != nil && prevInput(ev) {
+					return true
+				}
+				return a.mobileEditorInput(d, ev)
+			}
 			ed = editor.View(n.code).Key("editor").Label("Note text").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
 			n.width = ed.Size()
 			if a.focusNew {
@@ -69,7 +76,7 @@ func (a *mobileApp) document(d *mobileNote) {
 			}
 		})
 	})
-	n.livePreview()
+	a.mobileLive(d, ed)
 	ui.Watch(n.code.Version, func(uint64, uint64) { a.edited(d) })
 	type display struct {
 		paper, preview bool
@@ -120,6 +127,9 @@ func (a *mobileApp) document(d *mobileNote) {
 			return
 		}
 		ui.DynamicOn(ed.Focused, func(editing bool) {
+			if editing {
+				a.mobileFormatBar(d)
+			}
 			mobileBar(func() {
 				if editing {
 					mobileButton("undo", "Undo", func() { run(editor.Undo) }).KeepFocus().Disabled(func() bool { n.code.Version(); return !n.code.Buffer.CanUndo() })

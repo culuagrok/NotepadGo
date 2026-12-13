@@ -1,0 +1,39 @@
+{
+  "mobile": {
+    "id": "notepadDocuments",
+    "ios": {
+      "class": "DocumentsPlugin",
+      "sources": ["ios/*.swift"],
+      "infoPlist": {
+        "LSSupportsOpeningDocumentsInPlace": true,
+        "CFBundleDocumentTypes": [{
+          "CFBundleTypeName": "Text document",
+          "CFBundleTypeRole": "Editor",
+          "LSHandlerRank": "Alternate",
+          "LSItemContentTypes": ["public.plain-text", "public.json", "net.daringfireball.markdown", "public.source-code", "public.log"]
+        }]
+      }
+    },
+    "android": {
+      "class": "DocumentsPlugin",
+      "sources": ["android/*.kt"],
+      "application": [
+        "<activity-alias android:name=\"dev.mygo.NotepadDocuments\" android:targetActivity=\"dev.mygo.MyGoActivity\" android:exported=\"true\">",
+        "  <intent-filter>",
+        "    <action android:name=\"android.intent.action.VIEW\" />",
+        "    <action android:name=\"android.intent.action.EDIT\" />",
+        "    <category android:name=\"android.intent.category.DEFAULT\" />",
+        "    <data android:scheme=\"content\" android:mimeType=\"text/*\" />",
+        "    <data android:mimeType=\"application/json\" />",
+        "    <data android:mimeType=\"application/markdown\" />",
+        "  </intent-filter>",
+        "  <intent-filter>",
+        "    <action android:name=\"android.intent.action.SEND\" />",
+        "    <category android:name=\"android.intent.category.DEFAULT\" />",
+        "    <data android:mimeType=\"text/plain\" />",
+        "  </intent-filter>",
+        "</activity-alias>"
+      ]
+    }
+  }
+}

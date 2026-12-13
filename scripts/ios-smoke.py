@@ -93,6 +93,12 @@ def exercise(device, bundle, directory):
     rpc(path, "input", events=[{"type": "text", "text": NOTE}])
     wait(path, "Note text", value=NOTE)
     wait(path, "Saved on device")
+    tap(path, "Checklist")
+    wait(path, "Note text", value=NOTE.replace("朝の散歩", "- [ ] 朝の散歩"))
+    screenshot(device, "02-checklist")
+    tap(path, "Undo")
+    wait(path, "Note text", value=NOTE)
+    wait(path, "Saved on device")
     screenshot(device, "02-writing")
     tap(path, "Done")
     wait(path, "Paper", role="button")
@@ -122,7 +128,12 @@ def exercise(device, bundle, directory):
     tap(path, "Back to Notes")
     wait(path, "Recent")
     screenshot(device, "04-library")
-    print("PASS: create, Unicode input, autosave, Paper Mode, relaunch and return to Notes")
+    wait(path, "Open", role="button")
+    tap(path, "Backup & Restore")
+    wait(path, "Export backup (.zip)", role="button")
+    wait(path, "Restore from backup (.zip)…", role="button")
+    screenshot(device, "05-backup")
+    print("PASS: Unicode input, checklist, undo, autosave, Paper Mode, relaunch, library and backup controls")
 
 
 def main():

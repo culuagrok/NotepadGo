@@ -31,6 +31,10 @@ func (a *mobileApp) noteSheet(d *mobileNote) func() {
 	mobileSheet(open, "Note actions", func() {
 		ui.DynamicOn(page.Get, func(screen string) {
 			switch screen {
+			case "original":
+				ui.Text("Replace the contents of “" + d.original.name + "” with this note? Autosave only updates the local copy.")
+				sheetAction("Cancel", closeSheet)
+				sheetAction("Save changes to file", func() { closeSheet(); a.saveOriginal(d) }).Disabled(a.picker)
 			case "rename":
 				name := ui.NewSignal(d.Name)
 				rename := func() {
@@ -64,6 +68,10 @@ func (a *mobileApp) noteSheet(d *mobileNote) func() {
 					a.checkpoint()
 					closeSheet()
 				})
+				sheetAction("Share text", func() { closeSheet(); a.shareText(d) }).Disabled(a.picker)
+				if d.original != nil {
+					sheetAction("Save to original", func() { page.Set("original") }).Disabled(a.picker)
+				}
 				sheetAction("Export a copy", func() { closeSheet(); a.export(d) }).Disabled(a.picker)
 				if !d.Paper {
 					preview := "Show Markdown preview"
