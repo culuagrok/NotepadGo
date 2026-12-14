@@ -189,6 +189,7 @@ func (w *workspace) commands(openFiles, openFonts func()) actions {
 		a.add(c.name, detail, "convert code encoding "+aliases, c.key, func() { w.convert(c) })
 	}
 	w.editorCommands(&a)
+	w.editCommands(&a, ui.Current())
 	if w.win != nil {
 		a.add("Minimize Window", "Window", "", ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyM}, w.win.Minimize)
 		a.add("Close Window", "Window", "", ui.KeyShortcut{}, w.win.Close)

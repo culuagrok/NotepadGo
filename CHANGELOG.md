@@ -7,6 +7,7 @@
 - File > New Note Mode chooses how new tabs and sticky notes open: Plain Text, Markdown Preview or Paper Mode. The choice is kept for the next launch.
 - Ctrl+Alt+N (View > Sticky Note) on a window with several tabs turns only the tab you are on into a sticky note. Before, the whole window and all its tabs became one. The note's window button, or Ctrl+Alt+N again, puts it back among the tabs of your window.
 - Paper Mode is in the View menu, checked for tabs on paper.
+- More of Sublime Text's editing commands, by its names, in the command palette (Ctrl+Shift+P): Permute Lines · Shuffle, Permute Selections (Sort, Sort (Case Sensitive), Reverse, Unique, Shuffle), Convert Case · Swap Case, Wrap Paragraph at 70, 78, 80, 100 or 120 Characters (keeping list and quote marks), Invert Selection, Expand Selection to Paragraph, Expand Selection to Indentation, and Paste and Indent. Typing "permute" also finds Reverse Lines and Unique Lines.
 - Built on MyGo 1.0 (beta 13): Undo, Cut and Paste from the Edit menu show their result at once, a shortcut no longer also types its key on Windows, the command palette follows the theme, and idle windows free their graphics memory again.
 
 ## 1.0.0
