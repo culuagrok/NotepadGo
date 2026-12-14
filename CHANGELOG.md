@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - Open File > Preferences (Ctrl+,) to search settings for editing, fonts, themes, Paper Mode, sticky notes and backgrounds. Choose Edit JSON to see your overrides beside read-only defaults. Valid changes apply across open windows.
 - Open File > Keyboard Shortcuts (Ctrl+K, Ctrl+S) to record a shortcut or two-key chord, add alternatives or remove a binding. See suggestions from Notepad++, Sublime Text and VS Code, and check which command already uses a key before reassigning it.
