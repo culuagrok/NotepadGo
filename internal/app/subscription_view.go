@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"sync"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -14,6 +15,24 @@ import (
 // subscription row stacks onto two lines so the tracker stays legible
 // inside a 340px sticky note.
 const subscriptionCompactWidth float32 = 520
+
+// Dashboard column widths shared by the header and each wide row so
+// columns stay aligned from width 520 upward.
+const (
+	subColCost      float32 = 104
+	subColNext      float32 = 74
+	subColCountdown float32 = 78
+	subColStatus    float32 = 64
+	subColActions   float32 = 24
+)
+
+var subscriptionMoreIcon = sync.OnceValue(func() *ui.SVG {
+	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">` +
+		`<circle cx="3.5" cy="8" r="1.25" fill="#000"/>` +
+		`<circle cx="8" cy="8" r="1.25" fill="#000"/>` +
+		`<circle cx="12.5" cy="8" r="1.25" fill="#000"/>` +
+		`</svg>`))
+})
 
 // subscriptionSummary holds counts and the soonest renewal derived from
 // a parsed Report's sorted items.
@@ -137,6 +156,30 @@ func cycleSuffix(cycle string) string {
 	}
 }
 
+// buildSubscriptionRowMenu fills the native menu for both the per-row
+// action button and the row's right-click context menu.
+func buildSubscriptionRowMenu(m *ui.Menu, it subscription.Item, onAction func(string, subscription.Item)) {
+	m.Item("Edit").OnClick(func() { onAction("edit", it) })
+	if (it.Status == "active" || it.Status == "trial") && it.Cycle != "free" {
+		m.Item("Mark as paid").OnClick(func() { onAction("paid", it) })
+	}
+	if it.URL != "" {
+		m.Item("Manage subscription").OnClick(func() { onAction("manage", it) })
+	}
+	if it.Status != "cancelled" {
+		m.Separator()
+		if it.Status == "active" {
+			m.Item("Pause").OnClick(func() { onAction("pause", it) })
+		}
+		if it.Status == "paused" {
+			m.Item("Resume").OnClick(func() { onAction("resume", it) })
+		}
+		m.Item("Cancel subscription").OnClick(func() { onAction("cancel", it) })
+	}
+	m.Separator()
+	m.Item("Delete").OnClick(func() { onAction("delete", it) })
+}
+
 // subscriptionHeight estimates the rendered height of a subscription
 // block before its first layout pass.
 func subscriptionHeight(rep subscription.Report, size, width float32) float32 {
@@ -145,7 +188,7 @@ func subscriptionHeight(rep subscription.Report, size, width float32) float32 {
 	}
 	scale := size / 13
 	compact := width > 0 && width < subscriptionCompactWidth
-	h := float32(42)
+	h := float32(44)
 	if len(rep.Totals) > 0 {
 		rows := len(rep.Totals)
 		if !compact {
@@ -160,9 +203,12 @@ func subscriptionHeight(rep subscription.Report, size, width float32) float32 {
 		h += 18 + float32(len(rep.Errors))*18
 	}
 	if len(rep.Items) > 0 {
-		rowH := float32(30)
+		if !compact {
+			h += 24
+		}
+		rowH := float32(34)
 		if compact {
-			rowH = 48
+			rowH = 52
 		}
 		h += float32(len(rep.Items)) * rowH
 	} else if len(rep.Errors) == 0 {
@@ -171,10 +217,11 @@ func subscriptionHeight(rep subscription.Report, size, width float32) float32 {
 	return h * scale
 }
 
-// subscriptionView renders a parsed subscription Report as a compact
-// themed card inside the live preview. It has no interactive controls;
-// the wrapping inPlace box handles click-to-edit.
-func subscriptionView(rep subscription.Report, size, width float32) {
+// subscriptionView renders a parsed subscription Report as a themed
+// dashboard (or compact card in sticky notes) inside the live preview.
+// Background clicks bubble to the wrapping box to edit Markdown; action
+// buttons and row menus handle their own input without bubbling.
+func subscriptionView(rep subscription.Report, size, width float32, onAction func(string, subscription.Item), hover *subscriptionHover) {
 	if size <= 0 {
 		size = 13
 	}
@@ -195,12 +242,30 @@ func subscriptionView(rep subscription.Report, size, width float32) {
 	).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(8, 10), s.Gap(6)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
-				ui.Text("Subscriptions").Style(
-					s.FontSize(titleSize), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text), s.NoShrink(true),
-				)
-				ui.Text(subscriptionCountLabel(sum)).Style(
-					s.FontSize(smallSize), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"),
-				)
+				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Grow(1), s.MinWidth(0)).Children(func() {
+					ui.Text("Subscriptions").Style(
+						s.FontSize(titleSize), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text), s.NoShrink(true),
+					)
+					ui.Text(subscriptionCountLabel(sum)).Style(
+						s.FontSize(smallSize), s.TextColor(s.Palette.TextMuted),
+						s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0),
+					)
+				})
+				if onAction != nil {
+					ui.ButtonBase().KeepFocus().Label("Add subscription").Tooltip("Add subscription").
+						Style(
+							s.Padding(3, 8), s.Radius(5), s.Align(s.Center), s.Justify(s.Center),
+							s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+							s.Cursor(s.CursorPointer), s.NoShrink(true),
+							s.Hover(s.Background(s.Palette.SurfaceHover)),
+						).
+						OnClick(func() { onAction("add", subscription.Item{}) }).
+						Children(func() {
+							ui.Text("+ Add").Style(
+								s.FontSize(smallSize), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text), s.SingleLine(true),
+							)
+						})
+				}
 			})
 
 			if len(rep.Totals) > 0 {
@@ -247,8 +312,11 @@ func subscriptionView(rep subscription.Report, size, width float32) {
 				s.BorderWidth(1, 0, 0, 0),
 				s.BorderColor(s.Palette.Border),
 			).Children(func() {
+				if !compact {
+					subscriptionColumnHeader(badgeSize, onAction != nil)
+				}
 				for i, it := range rep.Items {
-					subscriptionItemRow(it, i > 0, compact, rowSize, smallSize, badgeSize)
+					subscriptionItemRow(it, i > 0 || !compact, compact, rowSize, smallSize, badgeSize, onAction, hover)
 				}
 			})
 		} else if len(rep.Errors) == 0 {
@@ -263,6 +331,23 @@ func subscriptionView(rep subscription.Report, size, width float32) {
 					s.FontSize(smallSize), s.TextColor(s.Palette.TextMuted),
 				)
 			})
+		}
+	})
+}
+
+func subscriptionColumnHeader(size float32, showActions bool) {
+	colHead := s.Of(s.FontSize(size), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+	ui.Row().Style(
+		s.Width(s.Fill), s.Padding(5, 10), s.Align(s.Center), s.Gap(8),
+		s.Background(s.Palette.Surface.Alpha(0.5)),
+	).Children(func() {
+		ui.Text("Name").Style(colHead, s.Grow(1), s.MinWidth(0))
+		ui.Text("Cost").Style(colHead, s.Width(subColCost), s.TextAlign(s.End), s.NoShrink(true))
+		ui.Text("Next").Style(colHead, s.Width(subColNext), s.NoShrink(true))
+		ui.Text("Countdown").Style(colHead, s.Width(subColCountdown), s.NoShrink(true))
+		ui.Text("Status").Style(colHead, s.Width(subColStatus), s.NoShrink(true))
+		if showActions {
+			ui.Box().Style(s.Width(subColActions), s.NoShrink(true))
 		}
 	})
 }
@@ -292,7 +377,7 @@ func subscriptionTotalChip(tot subscription.Total, rowSize, smallSize, badgeSize
 	})
 }
 
-func subscriptionItemRow(it subscription.Item, divider, compact bool, rowSize, smallSize, badgeSize float32) {
+func subscriptionItemRow(it subscription.Item, divider, compact bool, rowSize, smallSize, badgeSize float32, onAction func(string, subscription.Item), hover *subscriptionHover) {
 	inactive := it.Status == "paused" || it.Status == "cancelled"
 	nameColor, costColor := s.Palette.Text, s.Palette.Text
 	if inactive {
@@ -300,7 +385,7 @@ func subscriptionItemRow(it subscription.Item, divider, compact bool, rowSize, s
 	}
 	nameStyle := s.Of(
 		s.FontSize(rowSize), s.FontWeight(s.Medium), s.TextColor(nameColor),
-		s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0),
+		s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0),
 	)
 	if it.Status == "cancelled" {
 		nameStyle = s.Of(nameStyle, s.Strikethrough(true))
@@ -318,10 +403,37 @@ func subscriptionItemRow(it subscription.Item, divider, compact bool, rowSize, s
 		border = s.Of(s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border.Alpha(0.6)))
 	}
 
+	var menu func(*ui.Menu)
+	if onAction != nil {
+		menu = func(m *ui.Menu) { buildSubscriptionRowMenu(m, it, onAction) }
+	}
+
+	nameCell := func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(5), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(it.Name).Style(nameStyle)
+			if it.AutoRenew {
+				fg, bg := s.Palette.Accent, s.Palette.Accent.Alpha(0.12)
+				if inactive {
+					fg, bg = s.Palette.TextMuted, s.Palette.Text.Alpha(0.08)
+				}
+				ui.Text("Auto").Tooltip("Auto-renew").Style(
+					s.FontSize(max(badgeSize-0.5, 9.5)), s.FontWeight(s.Medium),
+					s.TextColor(fg), s.Background(bg), s.Padding(1, 5), s.Radius(4),
+					s.SingleLine(true), s.NoShrink(true),
+				)
+			}
+		})
+	}
+
 	if compact {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(6, 10), s.Gap(3), border).Children(func() {
+		row := ui.Column().Style(s.Width(s.Fill), s.Padding(6, 10), s.Gap(3), border)
+		if menu != nil {
+			row.ContextMenu(menu)
+			hover.bind(row, menu)
+		}
+		row.Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
-				ui.Text(it.Name).Style(nameStyle)
+				nameCell()
 				ui.Text(costText).Style(
 					s.FontSize(rowSize), s.FontWeight(s.Semibold), s.FontFeatures("tnum"),
 					s.TextColor(costColor), s.NoShrink(true),
@@ -337,26 +449,60 @@ func subscriptionItemRow(it subscription.Item, divider, compact bool, rowSize, s
 						s.SingleLine(true), s.Ellipsis("…"),
 					)
 				})
-				subscriptionPill(statusLabel, badgeSize, statusFG, statusBG)
+				ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
+					subscriptionPill(statusLabel, badgeSize, statusFG, statusBG)
+					if menu != nil {
+						subscriptionRowActionButton(it.Name, menu)
+					}
+				})
 			})
 		})
 		return
 	}
 
-	ui.Row().Style(s.Width(s.Fill), s.Padding(6, 10), s.Align(s.Center), s.Gap(10), border).Children(func() {
-		ui.Text(it.Name).Style(nameStyle)
+	row := ui.Row().Style(s.Width(s.Fill), s.Padding(6, 10), s.Align(s.Center), s.Gap(8), border)
+	if menu != nil {
+		row.ContextMenu(menu)
+		hover.bind(row, menu)
+	}
+	row.Children(func() {
+		nameCell()
 		ui.Text(costText).Style(
-			s.FontSize(rowSize), s.FontWeight(s.Semibold), s.FontFeatures("tnum"),
-			s.TextColor(costColor), s.NoShrink(true),
+			s.Width(subColCost), s.TextAlign(s.End), s.FontSize(rowSize), s.FontWeight(s.Semibold),
+			s.FontFeatures("tnum"), s.TextColor(costColor), s.SingleLine(true), s.Ellipsis("…"), s.NoShrink(true),
 		)
 		ui.Text(dateText).Style(
-			s.FontSize(smallSize), s.FontFeatures("tnum"), s.TextColor(s.Palette.TextMuted), s.NoShrink(true),
+			s.Width(subColNext), s.FontSize(smallSize), s.FontFeatures("tnum"),
+			s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true),
 		)
-		if !inactive && it.Countdown != "" {
-			subscriptionPill(it.Countdown, badgeSize, cdColor, cdColor.Alpha(0.14))
+		ui.Row().Style(s.Width(subColCountdown), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			if !inactive && it.Countdown != "" {
+				subscriptionPill(it.Countdown, badgeSize, cdColor, cdColor.Alpha(0.14))
+			}
+		})
+		ui.Row().Style(s.Width(subColStatus), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			subscriptionPill(statusLabel, badgeSize, statusFG, statusBG)
+		})
+		if menu != nil {
+			ui.Row().Style(s.Width(subColActions), s.Align(s.Center), s.Justify(s.End), s.NoShrink(true)).Children(func() {
+				subscriptionRowActionButton(it.Name, menu)
+			})
 		}
-		subscriptionPill(statusLabel, badgeSize, statusFG, statusBG)
 	})
+}
+
+func subscriptionRowActionButton(name string, menu func(*ui.Menu)) {
+	label := "Actions for " + name
+	ui.ButtonBase().KeepFocus().Label(label).Tooltip(label).
+		Style(
+			s.Width(24), s.Height(22), s.Align(s.Center), s.Justify(s.Center),
+			s.Radius(4), s.Cursor(s.CursorPointer), s.NoShrink(true),
+			s.Hover(s.Background(s.Palette.SurfaceHover)),
+		).
+		Menu(menu).
+		Children(func() {
+			ui.Icon(subscriptionMoreIcon()).Style(s.Width(14), s.Height(14), s.TextColor(s.Palette.TextMuted))
+		})
 }
 
 func subscriptionPill(text string, size float32, fg, bg s.Color) {

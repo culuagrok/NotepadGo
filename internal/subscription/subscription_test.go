@@ -28,14 +28,14 @@ func TestParseValidTableCyclesStatusesSortingAndTotals(t *testing.T) {
 	}
 
 	wantItems := []Item{
-		{Name: "Video Trial", Price: "15.99", Currency: "USD", Cycle: "monthly", Next: "2026-12-10", Status: "trial", Countdown: "4 days overdue", Days: -4},
-		{Name: "Gym", Price: "45.00", Currency: "EUR", Cycle: "quarterly", Next: "2026-12-14", Status: "active", Countdown: "Today", Days: 0},
-		{Name: "News", Price: "2.50", Currency: "USD", Cycle: "weekly", Next: "2026-12-15", Status: "active", Countdown: "Tomorrow", Days: 1},
-		{Name: "Cloud Drive", Price: "120.00", Currency: "USD", Cycle: "yearly", Next: "2027-01-10", Status: "active", Countdown: "In 27 days", Days: 27},
-		{Name: "Free Notes", Price: "0.00", Currency: "USD", Cycle: "free", Next: "", Status: "active", Countdown: "", Days: 0},
-		{Name: "Old Music", Price: "9.99", Currency: "USD", Cycle: "monthly", Next: "", Status: "cancelled", Countdown: "", Days: 0},
-		{Name: "Paused App", Price: "5.00", Currency: "EUR", Cycle: "monthly", Next: "", Status: "paused", Countdown: "", Days: 0},
-		{Name: "Free Bare", Price: "0.00", Currency: "", Cycle: "free", Next: "", Status: "active", Countdown: "", Days: 0},
+		{Row: 6, Name: "Video Trial", Price: "15.99", Currency: "USD", Cycle: "monthly", Next: "2026-12-10", Status: "trial", Countdown: "4 days overdue", Days: -4},
+		{Row: 4, Name: "Gym", Price: "45.00", Currency: "EUR", Cycle: "quarterly", Next: "2026-12-14", Status: "active", Countdown: "Today", Days: 0},
+		{Row: 5, Name: "News", Price: "2.50", Currency: "USD", Cycle: "weekly", Next: "2026-12-15", Status: "active", Countdown: "Tomorrow", Days: 1},
+		{Row: 1, Name: "Cloud Drive", Price: "120.00", Currency: "USD", Cycle: "yearly", Next: "2027-01-10", Status: "active", Countdown: "In 27 days", Days: 27},
+		{Row: 2, Name: "Free Notes", Price: "0.00", Currency: "USD", Cycle: "free", Next: "", Status: "active", Countdown: "", Days: 0},
+		{Row: 3, Name: "Old Music", Price: "9.99", Currency: "USD", Cycle: "monthly", Next: "", Status: "cancelled", Countdown: "", Days: 0},
+		{Row: 7, Name: "Paused App", Price: "5.00", Currency: "EUR", Cycle: "monthly", Next: "", Status: "paused", Countdown: "", Days: 0},
+		{Row: 8, Name: "Free Bare", Price: "0.00", Currency: "", Cycle: "free", Next: "", Status: "active", Countdown: "", Days: 0},
 	}
 	if !slices.Equal(got.Items, wantItems) {
 		t.Fatalf("items mismatch:\n got: %+v\nwant: %+v", got.Items, wantItems)
@@ -284,5 +284,116 @@ func TestRowValidationErrorsAndPartialRecovery(t *testing.T) {
 	}
 	if len(got.Errors) != 14 {
 		t.Fatalf("got %d errors, want 14:\n%s", len(got.Errors), strings.Join(got.Errors, "\n"))
+	}
+}
+
+func TestOptionalColumnsAndRowIdentity(t *testing.T) {
+	now := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+
+	// 9-column table with duplicate names, invalid rows interleaved, and short optional tails.
+	table := strings.Join([]string{
+		"| Name | Price | Currency | Cycle | Next | Status | URL | AutoRenew | Anchor |",
+		"| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+		"| Cloud | 10.00 | USD | monthly | 2027-02-28 | active | https://billing.example.com/1 | yes | 31 |",
+		"| Broken | bad | USD | monthly | 2026-12-15 | active | https://example.com | yes | 15 |",
+		"| Cloud | 20.00 | USD | monthly | 2026-12-16 | active | http://example.com:8080/b?x=1#top | NO | |",
+		"| BadURL | 5.00 | USD | monthly | 2026-12-17 | active | javascript:alert(1) | no | |",
+		"| BadAuto | 5.00 | USD | monthly | 2026-12-17 | active | | true | |",
+		"| BadAnchor | 5.00 | USD | monthly | 2026-12-17 | active | | | 32 |",
+		"| ZeroAnchor | 5.00 | USD | monthly | 2026-12-17 | active | | | 0 |",
+		"| Cloud | 0.00 | USD | free | | active | | | |",
+		"| ShortTail | 8.00 | USD | monthly | 2026-12-15 | active |",
+		"| TooMany | 8.00 | USD | monthly | 2026-12-15 | active | | | | extra |",
+	}, "\n")
+
+	got := Parse(table, now)
+	if len(got.Errors) != 6 {
+		t.Fatalf("got %d errors, want 6:\n%s", len(got.Errors), strings.Join(got.Errors, "\n"))
+	}
+
+	wantItems := []Item{
+		{Row: 9, Name: "ShortTail", Price: "8.00", Currency: "USD", Cycle: "monthly", Next: "2026-12-15", Status: "active", Countdown: "Tomorrow", Days: 1},
+		{Row: 3, Name: "Cloud", Price: "20.00", Currency: "USD", Cycle: "monthly", Next: "2026-12-16", Status: "active", Countdown: "In 2 days", Days: 2, URL: "http://example.com:8080/b?x=1#top", AutoRenew: false, Anchor: 0},
+		{Row: 1, Name: "Cloud", Price: "10.00", Currency: "USD", Cycle: "monthly", Next: "2027-02-28", Status: "active", Countdown: "In 76 days", Days: 76, URL: "https://billing.example.com/1", AutoRenew: true, Anchor: 31},
+		{Row: 8, Name: "Cloud", Price: "0.00", Currency: "USD", Cycle: "free", Next: "", Status: "active", Countdown: "", Days: 0},
+	}
+	if !slices.Equal(got.Items, wantItems) {
+		t.Fatalf("items mismatch:\n got: %+v\nwant: %+v", got.Items, wantItems)
+	}
+}
+
+func TestOptionalColumnHeaders(t *testing.T) {
+	now := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	validHeaders := []string{
+		"| Name | Price | Currency | Cycle | Next | Status | URL |\n| --- | --- | --- | --- | --- | --- | --- |\n| A | 5 | USD | monthly | 2026-12-20 | active | https://example.com |",
+		"| Name | Price | Currency | Cycle | Next | Status | URL | AutoRenew |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| A | 5 | USD | monthly | 2026-12-20 | active | | Yes |",
+	}
+	for i, tbl := range validHeaders {
+		got := Parse(tbl, now)
+		if len(got.Errors) != 0 || len(got.Items) != 1 {
+			t.Fatalf("valid header case %d failed: %+v", i, got)
+		}
+	}
+
+	invalidHeaders := []string{
+		// Skipped URL
+		"| Name | Price | Currency | Cycle | Next | Status | AutoRenew |\n| --- | --- | --- | --- | --- | --- | --- |",
+		// Out of order optional columns
+		"| Name | Price | Currency | Cycle | Next | Status | URL | Anchor | AutoRenew |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+		// Too many columns (10)
+		"| Name | Price | Currency | Cycle | Next | Status | URL | AutoRenew | Anchor | Extra |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+	}
+	for i, tbl := range invalidHeaders {
+		got := Parse(tbl, now)
+		if len(got.Errors) == 0 {
+			t.Fatalf("invalid header case %d expected error, got none", i)
+		}
+	}
+}
+
+func TestValidURL(t *testing.T) {
+	valid := []string{
+		"https://example.com",
+		"https://billing.example.com/account?plan=pro#renew",
+		"http://localhost:8080/subs",
+		"HTTPS://EXAMPLE.COM/Path",
+		"http://[::1]:8080/billing",
+	}
+	for _, u := range valid {
+		if !ValidURL(u) {
+			t.Errorf("ValidURL(%q) = false, want true", u)
+		}
+	}
+
+	invalid := []string{
+		"",
+		"   ",
+		"example.com/billing",
+		"//example.com/billing",
+		"/billing",
+		"https:example.com",
+		"https://",
+		"https:///path",
+		"https://:8080/path",
+		"javascript:alert(1)",
+		"file:///etc/passwd",
+		"ftp://example.com/file",
+		"mailto:test@example.com",
+		"https://user:pass@example.com",
+		"https://user@example.com",
+		"https://@example.com",
+		"https://example.com/a\nb",
+		"https://example.com/a\rb",
+		"https://example.com/a\tb",
+		"https://example.com/a\x00b",
+		"https://example.com/a\x7fb",
+		"https://example.com/a\u0085b",
+		"https://example.com/a b",
+		" https://example.com",
+	}
+	for _, u := range invalid {
+		if ValidURL(u) {
+			t.Errorf("ValidURL(%q) = true, want false", u)
+		}
 	}
 }

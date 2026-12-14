@@ -12,9 +12,12 @@ import (
 	"fmt"
 	"maps"
 	"math/big"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
@@ -28,6 +31,7 @@ type Report struct {
 
 // Item is a validated subscription row.
 type Item struct {
+	Row       int
 	Name      string
 	Price     string
 	Currency  string
@@ -36,6 +40,9 @@ type Item struct {
 	Status    string
 	Countdown string
 	Days      int
+	URL       string
+	AutoRenew bool
+	Anchor    int
 }
 
 // Total is the aggregated cost of active subscriptions in a single currency.
@@ -45,10 +52,13 @@ type Total struct {
 	Yearly   string
 }
 
-const maxPriceLen = 32
+const (
+	maxPriceLen = 32
+	minColumns  = 6
+)
 
 var (
-	expectedHeaders = [6]string{"Name", "Price", "Currency", "Cycle", "Next", "Status"}
+	expectedHeaders = [9]string{"Name", "Price", "Currency", "Cycle", "Next", "Status", "URL", "AutoRenew", "Anchor"}
 	rat12           = big.NewRat(12, 1)
 )
 
@@ -73,16 +83,17 @@ func FromTable(d *parser.Document, tableIdx int, now time.Time) Report {
 	}
 
 	headerCells := rowCells(d, rows[0])
-	if len(headerCells) != len(expectedHeaders) {
+	colCount := len(headerCells)
+	if colCount < minColumns || colCount > len(expectedHeaders) {
 		return Report{Errors: []string{fmt.Sprintf(
-			"invalid header: expected %d columns (%s), got %d",
-			len(expectedHeaders), strings.Join(expectedHeaders[:], " | "), len(headerCells),
+			"invalid header: expected %d-%d columns (%s), got %d",
+			minColumns, len(expectedHeaders), strings.Join(expectedHeaders[:], " | "), colCount,
 		)}}
 	}
-	for i, want := range expectedHeaders {
-		if !strings.EqualFold(headerCells[i], want) {
+	for i := range colCount {
+		if !strings.EqualFold(headerCells[i], expectedHeaders[i]) {
 			return Report{Errors: []string{fmt.Sprintf(
-				"invalid header column %d: expected %q, got %q", i+1, want, headerCells[i],
+				"invalid header column %d: expected %q, got %q", i+1, expectedHeaders[i], headerCells[i],
 			)}}
 		}
 	}
@@ -96,10 +107,16 @@ func FromTable(d *parser.Document, tableIdx int, now time.Time) Report {
 	for idx, rowIdx := range rows[1:] {
 		rowNum := idx + 1
 		line := rawLineAt(d.Source(), d.Block(rowIdx).Start)
-		if n := countRowCells(line); n != len(expectedHeaders) {
-			report.Errors = append(report.Errors, fmt.Sprintf(
-				"row %d: expected %d columns, got %d", rowNum, len(expectedHeaders), n,
-			))
+		if n := countRowCells(line); n < minColumns || n > colCount {
+			if colCount == minColumns {
+				report.Errors = append(report.Errors, fmt.Sprintf(
+					"row %d: expected %d columns, got %d", rowNum, colCount, n,
+				))
+			} else {
+				report.Errors = append(report.Errors, fmt.Sprintf(
+					"row %d: expected %d-%d columns, got %d", rowNum, minColumns, colCount, n,
+				))
+			}
 			continue
 		}
 
@@ -165,12 +182,40 @@ func FromTable(d *parser.Document, tableIdx int, now time.Time) Report {
 			countdown = formatCountdown(days)
 		}
 
+		var urlStr string
+		if colCount >= 7 && cells[6] != "" {
+			if !ValidURL(cells[6]) {
+				rowErrs = append(rowErrs, fmt.Sprintf("invalid url %.40q", cells[6]))
+			} else {
+				urlStr = cells[6]
+			}
+		}
+
+		var autoRenew bool
+		if colCount >= 8 {
+			var ok bool
+			autoRenew, ok = parseAutoRenew(cells[7])
+			if !ok {
+				rowErrs = append(rowErrs, fmt.Sprintf("invalid auto-renew %q", cells[7]))
+			}
+		}
+
+		var anchor int
+		if colCount >= 9 {
+			var ok bool
+			anchor, ok = parseAnchor(cells[8])
+			if !ok {
+				rowErrs = append(rowErrs, fmt.Sprintf("invalid anchor %q", cells[8]))
+			}
+		}
+
 		if len(rowErrs) > 0 {
 			report.Errors = append(report.Errors, fmt.Sprintf("row %d: %s", rowNum, strings.Join(rowErrs, "; ")))
 			continue
 		}
 
 		report.Items = append(report.Items, Item{
+			Row:       rowNum,
 			Name:      name,
 			Price:     priceStr,
 			Currency:  currency,
@@ -179,6 +224,9 @@ func FromTable(d *parser.Document, tableIdx int, now time.Time) Report {
 			Status:    status,
 			Countdown: countdown,
 			Days:      days,
+			URL:       urlStr,
+			AutoRenew: autoRenew,
+			Anchor:    anchor,
 		})
 
 		if status == "active" {
@@ -361,6 +409,57 @@ func formatCountdown(days int) string {
 	default:
 		return fmt.Sprintf("In %d days", days)
 	}
+}
+
+// ValidURL reports whether raw is a non-blank safe absolute http/https URL
+// with a host and no credentials or control/whitespace characters.
+func ValidURL(raw string) bool {
+	if raw == "" {
+		return false
+	}
+	for _, r := range raw {
+		if unicode.IsControl(r) || unicode.IsSpace(r) {
+			return false
+		}
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" || u.User != nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	return u.Hostname() != ""
+}
+
+func parseAutoRenew(raw string) (bool, bool) {
+	switch strings.ToLower(raw) {
+	case "", "no":
+		return false, true
+	case "yes":
+		return true, true
+	default:
+		return false, false
+	}
+}
+
+func parseAnchor(raw string) (int, bool) {
+	if raw == "" {
+		return 0, true
+	}
+	if len(raw) > 2 {
+		return 0, false
+	}
+	for i := range len(raw) {
+		if raw[i] < '0' || raw[i] > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 || n > 31 {
+		return 0, false
+	}
+	return n, true
 }
 
 func annualFactor(cycle string) int64 {

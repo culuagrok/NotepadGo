@@ -197,6 +197,7 @@ func (n *note) editorPane() {
 			}
 		})
 	})
+	n.mountSubscriptionDialog()
 	n.livePreview()
 	ui.Watch(n.code.Version, func(uint64, uint64) { n.syncText() })
 	ui.Watch(func() editorLook {

@@ -56,6 +56,7 @@ func (n *note) liveOn() bool {
 // live preview, or takes it away as it is turned off.
 func (n *note) livePreview() {
 	n.post = ui.Current().Post
+	hover := newSubscriptionHover(n.code)
 	ui.Effect(func() {
 		n.ver.Get()
 		on := n.liveOn()
@@ -77,7 +78,7 @@ func (n *note) livePreview() {
 			if n.ws != nil {
 				size = n.ws.textSize()
 			}
-			n.applyLive(on, size, look, width)
+			n.applyLive(on, size, look, width, hover)
 			return struct{}{}
 		})
 	})
@@ -86,7 +87,7 @@ func (n *note) livePreview() {
 // applyLive gives n's editor the marks of its live preview, at the
 // editor's text size and in the code colors of the look, its pictures as
 // wide as the editor's width allows, or none.
-func (n *note) applyLive(on bool, size float32, look string, width float32) {
+func (n *note) applyLive(on bool, size float32, look string, width float32, hover *subscriptionHover) {
 	var m liveMarks
 	if on {
 		if size <= 0 {
@@ -95,7 +96,7 @@ func (n *note) applyLive(on bool, size float32, look string, width float32) {
 		n.md.Theme = &markdown.Theme{FontSize: size, CodeColors: previewCode[look]}
 		n.md.InlineMath = n.mathObject
 		n.md.Extensions = markdownSyntax
-		m = n.liveMarks(size, textWidth(width))
+		m = n.liveMarks(size, textWidth(width), hover)
 	}
 	if len(m.repls) == 0 && len(n.code.Replacements()) == 0 && len(m.blocks) == 0 && len(n.code.Blocks()) == 0 &&
 		len(m.styles) == 0 && len(n.code.LineStyles()) == 0 && len(m.lines) == 0 && len(n.code.LineBackgrounds) == 0 &&
@@ -122,7 +123,7 @@ func textWidth(width float32) float32 {
 // liveMarks works out the live preview of n's text, with headings
 // scaled from size and pictures and diagrams fitting width (0 for no
 // limit).
-func (n *note) liveMarks(size, width float32) liveMarks {
+func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMarks {
 	b := n.code.Buffer
 	src := b.String()
 	if n.mdDoc == nil {
@@ -160,9 +161,10 @@ func (n *note) liveMarks(size, width float32) liveMarks {
 			m.repls = append(m.repls, editor.Replacement{Start: start, End: end})
 		}
 	}
-	// inPlace shows what draw makes in place of lines first to last, but
-	// while a caret is on them; a click on it puts the caret there.
-	inPlace := func(first, last int, height float32, label string, draw func()) {
+	// inPlaceBlock shows what draw makes in place of lines first to last,
+	// while no caret is on them; a click on non-interactive parts puts the
+	// caret there. When ignoreInput is true, draw takes no input.
+	inPlaceBlock := func(first, last int, height float32, label string, ignoreInput bool, draw func()) {
 		if touched(first, last) {
 			return
 		}
@@ -181,12 +183,21 @@ func (n *note) liveMarks(size, width float32) liveMarks {
 							n.code.Refresh()
 						}).
 						Children(func() {
-							// What it draws takes no press: a click goes to
-							// the box, to edit.
-							ui.Box().IgnoreInput(true).Style(s.Width(s.Fill)).Children(draw)
+							box := ui.Box().Style(s.Width(s.Fill))
+							if ignoreInput {
+								// What it draws takes no press: a click goes to
+								// the box, to edit.
+								box.IgnoreInput(true)
+							}
+							box.Children(draw)
 						})
 				})
 			}})
+	}
+	// inPlace shows what draw makes in place of lines first to last, but
+	// while a caret is on them; a click on it puts the caret there.
+	inPlace := func(first, last int, height float32, label string, draw func()) {
+		inPlaceBlock(first, last, height, label, true, draw)
 	}
 	// inlineMath shows the formula x within text drawn, sized for text fsz
 	// large on rows lh times as high, once it is, but while a caret is on
@@ -215,6 +226,7 @@ func (n *note) liveMarks(size, width float32) liveMarks {
 		rowHeights[line] = max(rowHeights[line], need)
 	}
 	skip := -1 // blocks before it are drawn in place, as a table's cells
+	version := b.Version()
 	var subNow time.Time
 	for i := 1; i < d.Len(); i++ {
 		bl := d.Block(i)
@@ -283,8 +295,15 @@ func (n *note) liveMarks(size, width float32) liveMarks {
 						watchSubscriptionDay(subNow, n.touchView)
 					}
 					rep := subscription.FromTable(d, bl.Next, subNow)
-					inPlace(first, tableLast, subscriptionHeight(rep, size, width), "Subscriptions", func() {
-						subscriptionView(rep, size, width)
+					// Table.End can stop before the closing pipe. Edit complete
+					// lines so the delimiter stays with its row on add or delete.
+					tableStart := lineStart(lineOf(next.Start))
+					tableEnd := lineStart(tableLast) + len(b.Line(tableLast))
+					onAction := func(action string, it subscription.Item) {
+						n.subscriptionAction(tableStart, tableEnd, version, action, it)
+					}
+					inPlaceBlock(first, tableLast, subscriptionHeight(rep, size, width), "Subscriptions", false, func() {
+						subscriptionView(rep, size, width, onAction, hover)
 					})
 				}
 			}
