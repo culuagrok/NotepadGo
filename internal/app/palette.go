@@ -251,6 +251,23 @@ func (w *workspace) collectCommands(openFiles, openFonts func(), ctx *ui.Context
 				}
 			})
 	}
+	a.add(hideToTrayCommandID, hideToTrayCommandTitle,
+		"Subscriptions · Keep reminders running in the system tray",
+		"subscriptions reminders tray background hide minimize", ui.KeyShortcut{}, func() {
+			w.hideToTrayForReminders(ctx)
+		})
+	if !testBuild {
+		a.add(enableOpenAtLoginCommandID, enableOpenAtLoginCommandTitle,
+			"Startup · Start "+appName+" when you sign in",
+			"startup autostart login boot subscriptions reminders", ui.KeyShortcut{}, func() {
+				w.setOpenAtLogin(true, ctx)
+			})
+		a.add(disableOpenAtLoginCommandID, disableOpenAtLoginCommandTitle,
+			"Startup · Do not start "+appName+" when you sign in",
+			"startup autostart login boot subscriptions reminders", ui.KeyShortcut{}, func() {
+				w.setOpenAtLogin(false, ctx)
+			})
+	}
 	if all || w.win != nil {
 		a.add("window.minimize", "Minimize Window", "Window", "", ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyM}, w.win.Minimize)
 		a.add("window.close", "Close Window", "Window", "", ui.KeyShortcut{}, w.win.Close)

@@ -158,7 +158,7 @@ func TestSubscriptionInteractiveMenusAndNoBubbling(t *testing.T) {
 		ui.Box().Style(s.Width(s.Fill), s.Padding(4)).OnClick(func() { bgClicks++ }).Children(func() {
 			subscriptionView(rep, 13, 760, func(action string, it subscription.Item) {
 				calls = append(calls, call{action, it})
-			}, nil)
+			}, subscriptionReminders{}, nil)
 		})
 	}, 800, 420)
 	defer tt.Close()
@@ -373,22 +373,23 @@ func TestSubscriptionLayoutAt520AndSticky340(t *testing.T) {
 			t.Errorf("sticky view missing %q in %q", want, joined)
 		}
 	}
-	for _, label := range []string{"Subscriptions", "Add subscription", "Actions for Hosting", "Auto"} {
+	for _, label := range []string{"Subscriptions", "Subscription reminders", "Add subscription", "Actions for Hosting", "Auto"} {
 		if r, ok := tt.Find(label); !ok || r.X+r.W > 340 {
 			t.Errorf("sticky %q overflowed 340px: rect=%+v ok=%v", label, r, ok)
 		}
 	}
 
-	// Width 520 (minimum dashboard width): aligned columns, Auto badge and row button fit cleanly.
+	// Width 520 (minimum dashboard width): aligned columns, Auto badge, bell and row button fit cleanly.
+	rem := subscriptionReminders{lead: func() int { return 3 }}
 	tt520 := ui.NewTester(func() {
 		ui.Box().Style(s.Width(520)).Children(func() {
-			subscriptionView(rep, 13, 520, func(string, subscription.Item) {}, nil)
+			subscriptionView(rep, 13, 520, func(string, subscription.Item) {}, rem, nil)
 		})
 	}, 520, 420)
 	defer tt520.Close()
 	tt520.Frame()
 
-	for _, label := range []string{"Name", "Cost", "Next", "Countdown", "Status", "Add subscription", "Actions for Hosting", "Auto"} {
+	for _, label := range []string{"Name", "Cost", "Next", "Countdown", "Status", "Subscription reminders", "Add subscription", "Actions for Hosting", "Auto"} {
 		if r, ok := tt520.Find(label); !ok || r.X+r.W > 520 {
 			t.Errorf("520px dashboard %q overflowed: rect=%+v ok=%v", label, r, ok)
 		}
@@ -433,5 +434,157 @@ func TestSubscriptionCountdownColorsAndCosts(t *testing.T) {
 		if got := formatSubscriptionCost(tc.item); got != tc.want {
 			t.Errorf("formatSubscriptionCost(%+v) = %q, want %q", tc.item, got, tc.want)
 		}
+	}
+}
+
+func TestSubscriptionReminderBellAndSnoozeMenus(t *testing.T) {
+	rep := subscription.Report{
+		Items: []subscription.Item{
+			{Row: 1, Name: "Music", Price: "9.99", Currency: "USD", Cycle: "monthly", Next: "2027-01-01", Status: "active", Countdown: "Tomorrow", Days: 1, URL: "https://music.example"},
+			{Row: 2, Name: "TrialSvc", Price: "0.00", Currency: "USD", Cycle: "free", Next: "2027-01-02", Status: "trial", Countdown: "In 2 days", Days: 2},
+			{Row: 3, Name: "FreeSvc", Price: "0.00", Currency: "USD", Cycle: "free", Next: "2027-01-03", Status: "active", Countdown: "In 3 days", Days: 3},
+			{Row: 4, Name: "PausedSvc", Price: "5.00", Currency: "USD", Cycle: "monthly", Next: "2027-01-04", Status: "paused"},
+			{Row: 5, Name: "NoDateTrial", Price: "9.00", Currency: "USD", Cycle: "monthly", Next: "", Status: "trial"},
+		},
+		Totals: []subscription.Total{{Currency: "USD", Monthly: "9.99", Yearly: "119.88"}},
+	}
+	lead := 3
+	until := time.Date(2027, 1, 1, 11, 30, 0, 0, time.Local)
+	snoozed := map[int]time.Time{1: until}
+	snoozeLookups := 0
+	type call struct {
+		action string
+		item   subscription.Item
+	}
+	var calls []call
+	bgClicks := 0
+	rem := subscriptionReminders{
+		lead: func() int { return lead },
+		snoozeUntil: func(it subscription.Item) time.Time {
+			snoozeLookups++
+			return snoozed[it.Row]
+		},
+	}
+
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Padding(4)).OnClick(func() { bgClicks++ }).Children(func() {
+			subscriptionView(rep, 13, 760, func(action string, it subscription.Item) {
+				calls = append(calls, call{action, it})
+			}, rem, nil)
+		})
+	}, 800, 460)
+	defer tt.Close()
+	tt.Frame()
+
+	// snoozeUntil must not be called eagerly during render.
+	if snoozeLookups != 0 {
+		t.Fatalf("snoozeUntil called %d times during render, want 0", snoozeLookups)
+	}
+
+	// Bell menu lists global reminder choices, marks current lead, and fires remind-* without bubbling.
+	wantBell := []string{"Reminders (all open trackers)", "-", "Off", "1 day before", "3 days before", "7 days before"}
+	for _, tc := range []struct {
+		pick   string
+		action string
+		next   int
+	}{
+		{"Off", "remind-off", 0},
+		{"1 day before", "remind-1", 1},
+		{"3 days before", "remind-3", 3},
+		{"7 days before", "remind-7", 7},
+	} {
+		if err := tt.Click("Subscription reminders"); err != nil {
+			t.Fatal(err)
+		}
+		if got := tt.Menu(); !slices.Equal(got, wantBell) {
+			t.Fatalf("bell menu = %q, want %q", got, wantBell)
+		}
+		sm := tt.SystemMenu()
+		if sm.Items[0].Enabled {
+			t.Errorf("scope header item should be disabled")
+		}
+		wantIdx := map[int]int{0: 2, 1: 3, 3: 4, 7: 5}[lead]
+		for i := 2; i <= 5; i++ {
+			if sm.Items[i].Checked != (i == wantIdx) {
+				t.Errorf("lead=%d item[%d] checked=%v, want %v", lead, i, sm.Items[i].Checked, i == wantIdx)
+			}
+		}
+		if err := tt.ChooseMenuItem(tc.pick); err != nil {
+			t.Fatalf("choose %q: %v", tc.pick, err)
+		}
+		last := calls[len(calls)-1]
+		if last.action != tc.action || last.item != (subscription.Item{}) {
+			t.Errorf("bell choice %q -> %+v, want action=%q zero item", tc.pick, last, tc.action)
+		}
+		lead = tc.next
+	}
+
+	// Reminders enabled: snoozed active non-free shows until time lazily in row menu + Clear snooze.
+	untilLabel := "Snoozed until " + formatSnoozeUntil(until)
+	if err := tt.Click("Actions for Music"); err != nil {
+		t.Fatal(err)
+	}
+	if snoozeLookups != 1 {
+		t.Errorf("snoozeUntil lookups after opening Music menu = %d, want 1", snoozeLookups)
+	}
+	wantMusic := []string{"Edit", "Mark as paid", "Manage subscription", "-", untilLabel, "Snooze 1 hour", "Snooze 1 day", "Clear snooze", "-", "Pause", "Cancel subscription", "-", "Delete"}
+	if got := tt.Menu(); !slices.Equal(got, wantMusic) {
+		t.Errorf("snoozed Music menu = %q, want %q", got, wantMusic)
+	}
+	if err := tt.ChooseMenuItem("Clear snooze"); err != nil {
+		t.Fatal(err)
+	}
+	if last := calls[len(calls)-1]; last.action != "unsnooze" || last.item.Row != 1 {
+		t.Errorf("unsnooze call = %+v", last)
+	}
+
+	// Unsnoozed trial with Next gets Snooze 1 hour and Snooze 1 day without Clear snooze.
+	if err := tt.Click("Actions for TrialSvc"); err != nil {
+		t.Fatal(err)
+	}
+	wantTrial := []string{"Edit", "-", "Snooze 1 hour", "Snooze 1 day", "-", "Cancel subscription", "-", "Delete"}
+	if got := tt.Menu(); !slices.Equal(got, wantTrial) {
+		t.Errorf("TrialSvc menu = %q, want %q", got, wantTrial)
+	}
+	if err := tt.ChooseMenuItem("Snooze 1 hour"); err != nil {
+		t.Fatal(err)
+	}
+	if last := calls[len(calls)-1]; last.action != "snooze-hour" || last.item.Row != 2 {
+		t.Errorf("snooze-hour call = %+v", last)
+	}
+
+	if err := tt.Click("Actions for TrialSvc"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Snooze 1 day"); err != nil {
+		t.Fatal(err)
+	}
+	if last := calls[len(calls)-1]; last.action != "snooze-day" || last.item.Row != 2 {
+		t.Errorf("snooze-day call = %+v", last)
+	}
+
+	// Active free, paused, and undated trial do not offer snooze items.
+	for _, name := range []string{"FreeSvc", "PausedSvc", "NoDateTrial"} {
+		if err := tt.Click("Actions for " + name); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := tt.Menu(); slices.Contains(got, "Snooze 1 hour") || slices.Contains(got, "Clear snooze") {
+			t.Errorf("%s unexpectedly offered snooze: %q", name, got)
+		}
+		tt.CloseMenu()
+	}
+
+	// When reminders are Off, even active non-free hides snooze items.
+	lead = 0
+	if err := tt.Click("Actions for Music"); err != nil {
+		t.Fatal(err)
+	}
+	if got := tt.Menu(); slices.Contains(got, "Snooze 1 hour") || slices.Contains(got, untilLabel) {
+		t.Errorf("reminders Off still showed snooze items: %q", got)
+	}
+	tt.CloseMenu()
+
+	if bgClicks != 0 {
+		t.Errorf("reminder/snooze menus bubbled to background: bgClicks=%d", bgClicks)
 	}
 }

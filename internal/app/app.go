@@ -153,6 +153,7 @@ func openFile(path string) {
 		pending.Unlock()
 		return
 	}
+	w.group().restoreReminderWindows()
 	w.group().openFiles([]string{path})
 }
 
@@ -190,7 +191,9 @@ func start() {
 		showWindow(o, nil, 0, 0)
 	}
 	g.focus(t)
+	g.startReminders()
 	mygo.App.OnSecondInstance(func(args []string, wd string) {
+		g.restoreReminderWindows()
 		t := g.target()
 		if paths := fileArgs(args, wd); len(paths) > 0 {
 			t = g.openFiles(paths)
@@ -281,6 +284,11 @@ func Run() {
 	mygo.App.SetMenu(menu)
 	mygo.App.OnOpenFile(openFile)
 	mygo.App.WhenReady(start)
+	// Register before Run so a click that launches the app can select its
+	// restored tab once start has built the windows.
+	mygo.App.OnNotificationClick(func(id string) {
+		mygo.App.WhenReady(func() { notepad.openReminder(id) })
+	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}

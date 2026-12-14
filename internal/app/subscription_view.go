@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -26,13 +27,77 @@ const (
 	subColActions   float32 = 24
 )
 
-var subscriptionMoreIcon = sync.OnceValue(func() *ui.SVG {
-	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">` +
-		`<circle cx="3.5" cy="8" r="1.25" fill="#000"/>` +
-		`<circle cx="8" cy="8" r="1.25" fill="#000"/>` +
-		`<circle cx="12.5" cy="8" r="1.25" fill="#000"/>` +
-		`</svg>`))
+var subscriptionIcons = sync.OnceValue(func() (ic struct{ more, bell, bellOff *ui.SVG }) {
+	svg := func(body string) *ui.SVG {
+		return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">` + body + `</svg>`))
+	}
+	ic.more = svg(`<circle cx="3.5" cy="8" r="1.25" fill="#000"/><circle cx="8" cy="8" r="1.25" fill="#000"/><circle cx="12.5" cy="8" r="1.25" fill="#000"/>`)
+	ic.bell = svg(`<path d="M8 2.2a3.6 3.6 0 0 0-3.6 3.6v2.1c0 .7-.25 1.35-.7 1.85l-.7.8h10l-.7-.8a2.7 2.7 0 0 1-.7-1.85V5.8A3.6 3.6 0 0 0 8 2.2Z" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/><path d="M6.4 12.2a1.7 1.7 0 0 0 3.2 0" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"/>`)
+	ic.bellOff = svg(`<path d="M4.6 5.8v2.1c0 .7-.25 1.35-.7 1.85l-.7.8h7.2M11.6 8.3V5.8A3.6 3.6 0 0 0 6.5 2.5" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.4 12.2a1.7 1.7 0 0 0 3.2 0M2.5 2.5l11 11" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"/>`)
+	return ic
 })
+
+// subscriptionReminders supplies read-only reminder state getters from the
+// note/app without storing reminder fields on subscription.Item.
+type subscriptionReminders struct {
+	lead        func() int
+	snoozeUntil func(subscription.Item) time.Time
+}
+
+func (r subscriptionReminders) reminderLead() int {
+	if r.lead == nil {
+		return 0
+	}
+	return r.lead()
+}
+
+func (r subscriptionReminders) rowSnoozeUntil(it subscription.Item) time.Time {
+	if r.snoozeUntil == nil {
+		return time.Time{}
+	}
+	return r.snoozeUntil(it)
+}
+
+func subscriptionRemindable(it subscription.Item) bool {
+	return it.Next != "" && ((it.Status == "active" && it.Cycle != "free") || it.Status == "trial")
+}
+
+func formatSnoozeUntil(until time.Time) string {
+	return until.Local().Format("Jan 2 15:04")
+}
+
+func subscriptionReminderTooltip(lead int) string {
+	switch lead {
+	case 1:
+		return "Subscription reminders (all open trackers): 1 day before"
+	case 3:
+		return "Subscription reminders (all open trackers): 3 days before"
+	case 7:
+		return "Subscription reminders (all open trackers): 7 days before"
+	default:
+		return "Subscription reminders (all open trackers): Off"
+	}
+}
+
+func buildSubscriptionReminderMenu(m *ui.Menu, lead int, onAction func(string, subscription.Item)) {
+	m.Item("Reminders (all open trackers)").Disabled(true)
+	m.Separator()
+	choices := []struct {
+		label  string
+		days   int
+		action string
+	}{
+		{"Off", 0, "remind-off"},
+		{"1 day before", 1, "remind-1"},
+		{"3 days before", 3, "remind-3"},
+		{"7 days before", 7, "remind-7"},
+	}
+	for _, ch := range choices {
+		m.Item(ch.label).Radio(lead == ch.days).OnClick(func() {
+			onAction(ch.action, subscription.Item{})
+		})
+	}
+}
 
 // subscriptionSummary holds counts and the soonest renewal derived from
 // a parsed Report's sorted items.
@@ -158,13 +223,25 @@ func cycleSuffix(cycle string) string {
 
 // buildSubscriptionRowMenu fills the native menu for both the per-row
 // action button and the row's right-click context menu.
-func buildSubscriptionRowMenu(m *ui.Menu, it subscription.Item, onAction func(string, subscription.Item)) {
+func buildSubscriptionRowMenu(m *ui.Menu, it subscription.Item, onAction func(string, subscription.Item), rem subscriptionReminders) {
 	m.Item("Edit").OnClick(func() { onAction("edit", it) })
 	if (it.Status == "active" || it.Status == "trial") && it.Cycle != "free" {
 		m.Item("Mark as paid").OnClick(func() { onAction("paid", it) })
 	}
 	if it.URL != "" {
 		m.Item("Manage subscription").OnClick(func() { onAction("manage", it) })
+	}
+	if rem.reminderLead() > 0 && subscriptionRemindable(it) {
+		m.Separator()
+		until := rem.rowSnoozeUntil(it)
+		if !until.IsZero() {
+			m.Item("Snoozed until " + formatSnoozeUntil(until)).Disabled(true)
+		}
+		m.Item("Snooze 1 hour").OnClick(func() { onAction("snooze-hour", it) })
+		m.Item("Snooze 1 day").OnClick(func() { onAction("snooze-day", it) })
+		if !until.IsZero() {
+			m.Item("Clear snooze").OnClick(func() { onAction("unsnooze", it) })
+		}
 	}
 	if it.Status != "cancelled" {
 		m.Separator()
@@ -221,7 +298,7 @@ func subscriptionHeight(rep subscription.Report, size, width float32) float32 {
 // dashboard (or compact card in sticky notes) inside the live preview.
 // Background clicks bubble to the wrapping box to edit Markdown; action
 // buttons and row menus handle their own input without bubbling.
-func subscriptionView(rep subscription.Report, size, width float32, onAction func(string, subscription.Item), hover *subscriptionHover) {
+func subscriptionView(rep subscription.Report, size, width float32, onAction func(string, subscription.Item), rem subscriptionReminders, hover *subscriptionHover) {
 	if size <= 0 {
 		size = 13
 	}
@@ -252,19 +329,43 @@ func subscriptionView(rep subscription.Report, size, width float32, onAction fun
 					)
 				})
 				if onAction != nil {
-					ui.ButtonBase().KeepFocus().Label("Add subscription").Tooltip("Add subscription").
-						Style(
-							s.Padding(3, 8), s.Radius(5), s.Align(s.Center), s.Justify(s.Center),
-							s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-							s.Cursor(s.CursorPointer), s.NoShrink(true),
-							s.Hover(s.Background(s.Palette.SurfaceHover)),
-						).
-						OnClick(func() { onAction("add", subscription.Item{}) }).
-						Children(func() {
-							ui.Text("+ Add").Style(
-								s.FontSize(smallSize), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text), s.SingleLine(true),
-							)
-						})
+					ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
+						lead := rem.reminderLead()
+						bellIcon := subscriptionIcons().bellOff
+						bellColor := s.Palette.TextMuted
+						bellBG := s.Palette.Background
+						bellBorder := s.Palette.Border
+						if lead > 0 {
+							bellIcon = subscriptionIcons().bell
+							bellColor = s.Palette.Accent
+							bellBG = s.Palette.Accent.Alpha(0.10)
+							bellBorder = s.Palette.Accent.Alpha(0.35)
+						}
+						ui.ButtonBase().KeepFocus().Label("Subscription reminders").Tooltip(subscriptionReminderTooltip(lead)).
+							Style(
+								s.Width(26), s.Height(24), s.Radius(5), s.Align(s.Center), s.Justify(s.Center),
+								s.Background(bellBG), s.BorderWidth(1), s.BorderColor(bellBorder),
+								s.Cursor(s.CursorPointer), s.NoShrink(true),
+								s.Hover(s.Background(s.Palette.SurfaceHover)),
+							).
+							Menu(func(m *ui.Menu) { buildSubscriptionReminderMenu(m, rem.reminderLead(), onAction) }).
+							Children(func() {
+								ui.Icon(bellIcon).Style(s.Width(13), s.Height(13), s.TextColor(bellColor))
+							})
+						ui.ButtonBase().KeepFocus().Label("Add subscription").Tooltip("Add subscription").
+							Style(
+								s.Padding(3, 8), s.Radius(5), s.Align(s.Center), s.Justify(s.Center),
+								s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+								s.Cursor(s.CursorPointer), s.NoShrink(true),
+								s.Hover(s.Background(s.Palette.SurfaceHover)),
+							).
+							OnClick(func() { onAction("add", subscription.Item{}) }).
+							Children(func() {
+								ui.Text("+ Add").Style(
+									s.FontSize(smallSize), s.FontWeight(s.Medium), s.TextColor(s.Palette.Text), s.SingleLine(true),
+								)
+							})
+					})
 				}
 			})
 
@@ -316,7 +417,7 @@ func subscriptionView(rep subscription.Report, size, width float32, onAction fun
 					subscriptionColumnHeader(badgeSize, onAction != nil)
 				}
 				for i, it := range rep.Items {
-					subscriptionItemRow(it, i > 0 || !compact, compact, rowSize, smallSize, badgeSize, onAction, hover)
+					subscriptionItemRow(it, i > 0 || !compact, compact, rowSize, smallSize, badgeSize, onAction, rem, hover)
 				}
 			})
 		} else if len(rep.Errors) == 0 {
@@ -377,7 +478,7 @@ func subscriptionTotalChip(tot subscription.Total, rowSize, smallSize, badgeSize
 	})
 }
 
-func subscriptionItemRow(it subscription.Item, divider, compact bool, rowSize, smallSize, badgeSize float32, onAction func(string, subscription.Item), hover *subscriptionHover) {
+func subscriptionItemRow(it subscription.Item, divider, compact bool, rowSize, smallSize, badgeSize float32, onAction func(string, subscription.Item), rem subscriptionReminders, hover *subscriptionHover) {
 	inactive := it.Status == "paused" || it.Status == "cancelled"
 	nameColor, costColor := s.Palette.Text, s.Palette.Text
 	if inactive {
@@ -405,7 +506,7 @@ func subscriptionItemRow(it subscription.Item, divider, compact bool, rowSize, s
 
 	var menu func(*ui.Menu)
 	if onAction != nil {
-		menu = func(m *ui.Menu) { buildSubscriptionRowMenu(m, it, onAction) }
+		menu = func(m *ui.Menu) { buildSubscriptionRowMenu(m, it, onAction, rem) }
 	}
 
 	nameCell := func() {
@@ -501,7 +602,7 @@ func subscriptionRowActionButton(name string, menu func(*ui.Menu)) {
 		).
 		Menu(menu).
 		Children(func() {
-			ui.Icon(subscriptionMoreIcon()).Style(s.Width(14), s.Height(14), s.TextColor(s.Palette.TextMuted))
+			ui.Icon(subscriptionIcons().more).Style(s.Width(14), s.Height(14), s.TextColor(s.Palette.TextMuted))
 		})
 }
 

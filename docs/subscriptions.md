@@ -47,7 +47,22 @@ Use **+ Add** to create a row. Right-click a service or open **…** beside it t
 
 **Payments and cancellations happen at the provider.** Auto-renew records the setting you chose there. The tracker never assumes a payment succeeded. Confirm it with **Mark as paid**.
 
-### Optional columns
+## Desktop reminders
+
+Reminders start **off**. Click the bell beside **+ Add** or open **Preferences → General → Subscription reminders**. Choose **1 day**, **3 days** or **7 days** before the date. This single choice applies to all open trackers, including background tabs and sticky notes.
+
+- The app checks once a minute while running. It sends one reminder in the selected window and another on the due date, using your local calendar. If the app missed the date, it sends one overdue reminder when it next sees the row.
+- Active paid cycles and trials with an end date qualify. Paused, cancelled, invalid and active free rows are skipped. Desktop alerts can show service names and dates. Click an alert to open its note.
+- Open **…** on a service to **Snooze 1 hour** or **Snooze 1 day**. The menu shows when the reminder will return and offers **Clear snooze**. A snooze can also request a one-time reminder before the normal window.
+- The local session remembers snoozes and delivered alerts. The Markdown stays unchanged. Changing a service name, date or file path starts a separate reminder history for that entry.
+
+### Keeping reminders running
+
+Use **Hide to Tray for Reminders** in the command palette to hide note windows while the app keeps checking. Choose **Show** from the tray to return. Quitting stops checks. Your system must allow desktop notifications.
+
+**Enable Open at Login** starts the app when you sign in on supported systems. Use **Disable Open at Login** to turn that off. These two commands are omitted from test builds.
+
+## Optional columns
 
 The tracker adds columns after **Status** as needed, in the order `URL`, `AutoRenew`, `Anchor`. Older six-column rows stay valid. You can omit empty cells at the end of a row.
 

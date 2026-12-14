@@ -28,6 +28,9 @@ func (n *note) subscriptionAction(start, end int, version uint64, action string,
 		c.Toast("The note changed. Reopen the tracker.")
 		return
 	}
+	if n.reminderAction(start, action, it) {
+		return
+	}
 	save := func(next *subscription.Item) error {
 		if stale() {
 			return errors.New("The note changed. Reopen the tracker.")

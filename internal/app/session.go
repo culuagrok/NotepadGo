@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -69,8 +70,9 @@ type sessionWindow struct {
 }
 
 type sessionData struct {
-	Version int             `json:"version"`
-	Windows []sessionWindow `json:"windows,omitempty"`
+	Reminders reminderHistory `json:"reminders,omitempty"`
+	Version   int             `json:"version"`
+	Windows   []sessionWindow `json:"windows,omitempty"`
 	// Active and Tabs are the one window of version 1.
 	Active int          `json:"active,omitempty"`
 	Tabs   []sessionTab `json:"tabs,omitempty"`
@@ -245,7 +247,7 @@ func (a editorAppearance) normalized() editorAppearance {
 
 // snapshot is the session as the windows are now.
 func (g *group) snapshot() (sessionData, map[string]backup) {
-	d := sessionData{Version: 2, RecentCommands: g.recentCommands}
+	d := sessionData{Version: 2, RecentCommands: g.recentCommands, Reminders: maps.Clone(g.reminderHistory)}
 	// Preserve the legacy representation until a valid settings file exists.
 	if g.prefs == nil || g.prefs.problem[0] != "" {
 		d.editorAppearance, d.WordWrap, d.Outline, d.NewNoteMode = g.normal.forSession(), g.wrap, g.outline, g.newMode
@@ -349,6 +351,9 @@ func (g *group) beforeQuit(e *mygo.QuitEvent) {
 	err := g.saveSessionNow()
 	if err == nil || g.discard || e.SessionEnding || !g.anyEdited() {
 		g.quitting = true
+		if g.reminders != nil {
+			g.resetReminderTimer()
+		}
 		return
 	}
 	e.PreventDefault()
@@ -391,6 +396,7 @@ func (w *workspace) restore() {
 	}
 	g.normal = d.editorAppearance.normalized()
 	g.recentCommands = d.RecentCommands
+	g.reminderHistory = d.Reminders
 	g.sticky = g.normal
 	if d.StickyAppearance != nil {
 		g.sticky = d.StickyAppearance.normalized()

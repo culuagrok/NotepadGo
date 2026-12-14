@@ -302,8 +302,14 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 					onAction := func(action string, it subscription.Item) {
 						n.subscriptionAction(tableStart, tableEnd, version, action, it)
 					}
+					rem := subscriptionReminders{
+						lead: n.reminderLead,
+						snoozeUntil: func(it subscription.Item) time.Time {
+							return n.snoozeUntil(tableStart, it)
+						},
+					}
 					inPlaceBlock(first, tableLast, subscriptionHeight(rep, size, width), "Subscriptions", false, func() {
-						subscriptionView(rep, size, width, onAction, hover)
+						subscriptionView(rep, size, width, onAction, rem, hover)
 					})
 				}
 			}
