@@ -88,9 +88,24 @@ func (w *workspace) later(fn func()) {
 	}
 }
 
-// add shows n in a new tab, chosen. An untitled tab that holds nothing,
-// alone in the window, gives its place to a file opened, as in Notepad++.
-func (w *workspace) add(n *note, replaceEmpty bool) {
+// add shows n in a new tab, chosen, after the others. An untitled tab
+// that holds nothing, alone in the window, gives its place to a file
+// opened, as in Notepad++.
+func (w *workspace) add(n *note, replaceEmpty bool) { w.place(n, replaceEmpty, len(w.notes)) }
+
+// addNext shows n in a new tab, chosen, right after the tab shown, as a
+// browser opens a tab from the one shown.
+func (w *workspace) addNext(n *note, replaceEmpty bool) {
+	at := len(w.notes)
+	if len(w.notes) > 0 {
+		at = min(w.cur+1, len(w.notes))
+	}
+	w.place(n, replaceEmpty, at)
+}
+
+// place shows n in a new tab at index at, chosen, or in place of an
+// untitled tab that holds nothing, alone in the window, when replaceEmpty.
+func (w *workspace) place(n *note, replaceEmpty bool, at int) {
 	if n.movingBackground && !n.paper && n.ws != nil && w.sticky != n.ws.sticky {
 		n.showSettings()
 	}
@@ -102,7 +117,7 @@ func (w *workspace) add(n *note, replaceEmpty bool) {
 			return
 		}
 	}
-	w.notes = append(w.notes, n)
+	w.notes = slices.Insert(w.notes, min(max(at, 0), len(w.notes)), n)
 	w.choose(n)
 }
 
@@ -141,16 +156,60 @@ func (g *group) untitledTaken(name string) bool {
 	})
 }
 
-// newTab opens a tab with a new, untitled document; in a sticky note,
-// which shows one, a new sticky note.
+// newTab opens a tab with a new, untitled document, next to the tab
+// shown; in a sticky note, which shows one, a new sticky note.
 func (w *workspace) newTab() {
 	if w.sticky && len(w.notes) > 0 {
 		w.newStickyNote()
 		return
 	}
+	w.addNext(w.untitledNote(), false)
+}
+
+// untitledNote returns a new, untitled document, in the mode File > New
+// Note Mode chooses: plain text, the Markdown live preview or paper.
+func (w *workspace) untitledNote() *note {
 	n := newNote("", untitledFile(), textfile.Stamp{})
 	n.name = w.untitledName()
-	w.add(n, false)
+	switch w.group().newMode {
+	case modeMarkdown:
+		n.preview = true
+	case modePaper:
+		registerPaperFonts()
+		n.paper = true
+	}
+	return n
+}
+
+// The modes a new note opens in (File > New Note Mode).
+const (
+	modePlain    = ""
+	modeMarkdown = "markdown"
+	modePaper    = "paper"
+)
+
+// newModes are the modes of File > New Note Mode, by the ids of their
+// menu items, "newmode-" and the mode ("plain" for modePlain).
+var newModes = []struct{ id, label string }{
+	{modePlain, "Plain Text"}, {modeMarkdown, "Markdown Preview"}, {modePaper, "Paper Mode"},
+}
+
+// newModeItem is the id of the menu item of mode.
+func newModeItem(mode string) string {
+	if mode == modePlain {
+		return "newmode-plain"
+	}
+	return "newmode-" + mode
+}
+
+// setNewMode chooses the mode new notes open in, for every window.
+func (g *group) setNewMode(mode string) {
+	if g.newMode == mode {
+		return
+	}
+	g.newMode = mode
+	check(newModeItem(mode), true)
+	g.touch()
 }
 
 // openNote returns the note of the file at path, if a tab has it.

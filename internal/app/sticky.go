@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/egoist/mygo"
@@ -110,9 +111,49 @@ func (w *workspace) stickyNote(n *note) {
 // newStickyNote opens an untitled document in a new sticky note, beside
 // the window of w.
 func (w *workspace) newStickyNote() {
-	n := newNote("", untitledFile(), textfile.Stamp{})
-	n.name = w.untitledName()
-	w.noteWith(n)
+	w.noteWith(w.untitledNote())
+}
+
+// toggleSticky is View > Sticky Note: from a window with tabs, the tab
+// shown alone becomes a sticky note (stickyNote); a sticky note goes back
+// to the tabs (unstick).
+func (w *workspace) toggleSticky() {
+	if w.sticky {
+		w.unstick()
+		return
+	}
+	if n := w.active(); n != nil {
+		w.stickyNote(n)
+	}
+}
+
+// unstick shows the documents of the sticky note of w as tabs again: in
+// the window with tabs last focused, right after its tab shown, as the
+// note closes. With no other window with tabs, the note becomes one.
+func (w *workspace) unstick() {
+	g := w.group()
+	d := g.desk()
+	if !w.sticky {
+		return
+	}
+	if d == nil || d == w {
+		w.setSticky(false)
+		return
+	}
+	shown := w.active()
+	for _, n := range slices.Clone(w.notes) {
+		w.detach(n) // the last one gone, the note closes
+		d.addNext(n, true)
+	}
+	if shown != nil {
+		d.choose(shown)
+	}
+	g.focus(d)
+	if d.win != nil {
+		d.win.Show()
+		d.win.Focus()
+	}
+	syncMenus(d.active())
 }
 
 // noteWith shows n, a document of no window yet, in a new sticky note
@@ -299,7 +340,7 @@ func (w *workspace) stickyBar() {
 				}
 				return s.Palette.TextMuted
 			}, func() { w.setPinned(!w.pinned) })
-			w.barButton("sticky-window", "Show as window (Ctrl+Alt+N)", func() *ui.SVG { return ic.window }, nil, func() { w.setSticky(false) })
+			w.barButton("sticky-window", "Back to tabs (Ctrl+Alt+N)", func() *ui.SVG { return ic.window }, nil, w.unstick)
 			w.barButton("sticky-close", "Close note", func() *ui.SVG { return ic.close }, nil, func() {
 				if w.win != nil {
 					w.win.Close()

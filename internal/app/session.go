@@ -86,6 +86,8 @@ type sessionData struct {
 	// OutlineWidth its width, absent while it is the first one.
 	Outline      *bool   `json:"outline,omitempty"`
 	OutlineWidth float32 `json:"outlineWidth,omitempty"`
+	// NewNoteMode is File > New Note Mode, absent for plain text.
+	NewNoteMode string `json:"newNoteMode,omitempty"`
 }
 
 // backup is the text of a tab with unsaved changes, and its rev.
@@ -243,7 +245,7 @@ func (a editorAppearance) normalized() editorAppearance {
 
 // snapshot is the session as the windows are now.
 func (g *group) snapshot() (sessionData, map[string]backup) {
-	d := sessionData{Version: 2, editorAppearance: g.normal.forSession(), WordWrap: g.wrap, Outline: g.outline}
+	d := sessionData{Version: 2, editorAppearance: g.normal.forSession(), WordWrap: g.wrap, Outline: g.outline, NewNoteMode: g.newMode}
 	d.RecentCommands = g.recentCommands
 	d.Backgrounds = g.backgrounds
 	if g.sticky != g.normal {
@@ -402,6 +404,9 @@ func (w *workspace) restore() {
 	g.normal.Paper.Background, g.sticky.Paper.Background = background{}, background{}
 	g.wrap = d.WordWrap
 	g.outline = d.Outline
+	if d.NewNoteMode == modeMarkdown || d.NewNoteMode == modePaper {
+		g.newMode = d.NewNoteMode
+	}
 	if d.OutlineWidth != 0 {
 		g.outlineWidth.Set(min(max(d.OutlineWidth, outlineMinWidth), outlineMaxWidth))
 	}

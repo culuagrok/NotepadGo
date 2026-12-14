@@ -107,6 +107,7 @@ func (n *note) setPaper(on, panel bool) {
 	}
 	n.paper, n.settingsOpen = on, on && panel
 	n.movingBackground = false
+	syncMenus(n)
 	n.touchView()
 	n.ws.touch()
 }

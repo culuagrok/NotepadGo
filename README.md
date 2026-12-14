@@ -25,7 +25,7 @@ NotepadGo updates itself. It checks for a new version in the background and asks
 - **Multiple selections**, as in Sublime Text: Ctrl+D adds the next match, Alt+click adds a caret, Alt+Shift+drag selects a column.
 - **Word wrap** (Alt+Z) and **zoom** (Ctrl + mouse wheel, Ctrl+= / Ctrl+-).
 - **Syntax highlighting** for about 40 formats, including JSON, YAML, HTML, Go and Markdown.
-- **Markdown live preview** (Ctrl+Shift+V) renders tables, pictures, checkboxes and Mermaid diagrams (drawn by [Pele](https://pele.run)) in place. Move the caret to a line to edit its Markdown. Use the **Outline** (Ctrl+Shift+O) to jump between headings.
+- **Markdown live preview** (Ctrl+Shift+V) renders tables, pictures, checkboxes, Mermaid diagrams (drawn by [Pele](https://pele.run)) and LaTeX math (`$x^2$`, `\(…\)`, and `$$…$$` or `\[…\]` blocks, drawn by [MathJax](https://www.mathjax.org)) in place, with no browser or network. Move the caret to a line to edit its Markdown. Use the **Outline** (Ctrl+Shift+O) to jump between headings.
 - **Encodings and line endings**: detected when a file opens, and changeable from the File menu.
 
 ### Command palette and Quick Open
@@ -57,7 +57,7 @@ Normal notes, sticky notes and Paper Mode have separate backgrounds. Paper Mode 
 
 ### Paper Mode
 
-Press **Ctrl+Alt+P** to turn the current tab into a notebook. For a Vietnamese school exercise book, choose **4 ô ly**, **Purple** ink and **Dancing Script**. You can also try ruled, dashed, handwriting practice, 5 ô ly, Seyès, grid, dotted or blank paper. Adjust the paper color, ink, font size, line spacing, ruling strength and red margin as you type.
+Press **Ctrl+Alt+P** (View > Paper Mode) to turn the current tab into a notebook. For a Vietnamese school exercise book, choose **4 ô ly**, **Purple** ink and **Dancing Script**. You can also try ruled, dashed, handwriting practice, 5 ô ly, Seyès, grid, dotted or blank paper. Adjust the paper color, ink, font size, line spacing, ruling strength and red margin as you type.
 
 ![Lines from Nguyễn Du’s Truyện Kiều in purple Dancing Script on 4 ô ly paper, with Thúy Kiều and Thúy Vân beside the verse and the background controls open](docs/paper-mode.png)
 
@@ -95,7 +95,7 @@ Search **SJIS** in the palette or use the shortcuts below. The editor displays U
 - **Session snapshot**, as in Notepad++: quitting never asks you to save. The next launch reopens your tabs, unsaved text included.
 - Drag files onto the window to open them. Drag a tab out of the window to give it its own window.
 - Light and dark themes that follow the system, or switch them with Ctrl+Shift+D. View > Theme also has Paper (warm, yellowed paper like an old book) and Mint, and three dark ones: Gray, Midnight and Coffee. Your choice is kept for the next launch.
-- Sticky notes: right-click a tab and choose Open as Sticky Note, or press Ctrl+Alt+N (View > Sticky Note), and the document becomes a small note with no title bar, menu bar, tabs or status bar, only a slim bar you drag it by. Give each note its own color (yellow, green, pink, purple, blue, orange, charcoal, or the theme's) with the drop button or a right-click on its bar. Click the pin to keep it on top of other windows (it turns red; Ctrl+Alt+T or View > Always on Top too). Ctrl+N in a note makes another note; a file opened from a note asks whether to open it in a new sticky note or in place of the note's document, Alt shows the menus, and the window button turns it back into a window. Notes come back, pinned or not, at the next launch.
+- Sticky notes: right-click a tab and choose Open as Sticky Note, or press Ctrl+Alt+N (View > Sticky Note), and the document becomes a small note with no title bar, menu bar, tabs or status bar, only a slim bar you drag it by. Give each note its own color (yellow, green, pink, purple, blue, orange, charcoal, or the theme's) with the drop button or a right-click on its bar. Click the pin to keep it on top of other windows (it turns red; Ctrl+Alt+T or View > Always on Top too). Ctrl+Alt+N on a window with several tabs makes only the tab shown a note. Ctrl+N in a note makes another note; a file opened from a note asks whether to open it in a new sticky note or in place of the note's document, Alt shows the menus, and the window button (or Ctrl+Alt+N again) puts it back among the tabs of your window, or turns it into a window when you have none. Notes come back, pinned or not, at the next launch.
 
 ## Keyboard shortcuts
 

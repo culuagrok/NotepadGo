@@ -11,21 +11,23 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
+	"notepad/internal/latex"
 	"notepad/internal/mermaid"
 )
 
 // asset is a picture or a Mermaid diagram the live preview shows, loaded
 // or drawn off the main thread, or why it could not be.
 type asset struct {
-	img  ui.ImageSource
-	w, h float32 // its natural size, in DIPs
-	err  error
+	img   ui.ImageSource
+	w, h  float32 // its natural size, in DIPs
+	depth float32 // of a formula, how far it goes below the baseline
+	err   error
 }
 
 var (
 	// assets are the pictures and diagrams loaded, for the session, by
-	// key: "mermaid:" and a diagram's source, or "file:" and a picture's
-	// path.
+	// key: "mermaid:" and a diagram's source, "math:" and a formula's, or
+	// "file:" and a picture's path.
 	assets = map[string]*asset{}
 	// loading are the keys being loaded.
 	loading = map[string]bool{}
@@ -44,7 +46,7 @@ var (
 // loadAsset loads the asset of key with load, on a goroutine of its own,
 // once, post running on the main thread to keep it. It returns the asset
 // loaded, or nil until it is.
-func loadAsset(key string, post func(func()), load func() (ui.ImageSource, error)) *asset {
+func loadAsset(key string, post func(func()), load func(a *asset) error) *asset {
 	if a := assets[key]; a != nil || loading[key] || post == nil {
 		return a
 	}
@@ -57,7 +59,7 @@ func loadAsset(key string, post func(func()), load func() (ui.ImageSource, error
 					a.err = fmt.Errorf("%v", r)
 				}
 			}()
-			a.img, a.err = load()
+			a.err = load(a)
 		}()
 		switch img := a.img.(type) {
 		case *ui.SVG:
@@ -80,12 +82,34 @@ func loadAsset(key string, post func(func()), load func() (ui.ImageSource, error
 
 // diagramAsset draws the Mermaid diagram src.
 func diagramAsset(src string, post func(func())) *asset {
-	return loadAsset("mermaid:"+src, post, func() (ui.ImageSource, error) {
+	return loadAsset("mermaid:"+src, post, func(a *asset) (err error) {
 		svg, err := mermaid.Render(context.Background(), src)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		return ui.ParseSVG([]byte(svg))
+		a.img, err = ui.ParseSVG([]byte(svg))
+		return err
+	})
+}
+
+// mathScale is how much larger than the text around it a formula
+// shows: the letters of TeX's font are smaller than the editor's for the
+// same size.
+const mathScale = 1.2
+
+// mathAsset draws the TeX formula tex, display math or within text, for
+// text size DIPs large.
+func mathAsset(tex string, display bool, size float32, post func(func())) *asset {
+	key := fmt.Sprintf("math:%t:%g:%s", display, size, tex)
+	return loadAsset(key, post, func(a *asset) (err error) {
+		m, err := latex.Render(context.Background(), tex, display)
+		if err != nil {
+			return err
+		}
+		em := size * mathScale
+		a.img, err = ui.ParseSVG(m.At(em))
+		a.depth = m.Depth * em
+		return err
 	})
 }
 
@@ -96,8 +120,9 @@ func pictureAsset(path, dest string, post func(func())) *asset {
 	if path != "" {
 		dir = filepath.Dir(path)
 	}
-	return loadAsset("file:"+dir+"|"+dest, post, func() (ui.ImageSource, error) {
-		return markdown.FileImages(dir)(dest)
+	return loadAsset("file:"+dir+"|"+dest, post, func(a *asset) (err error) {
+		a.img, err = markdown.FileImages(dir)(dest)
+		return err
 	})
 }
 
@@ -145,7 +170,8 @@ func assetView(a *asset, label, failed string, width float32) {
 		size := s.Of(s.Width(w), s.Height(h), s.Shrink(0))
 		switch img := a.img.(type) {
 		case *ui.SVG:
-			ui.Image(img).Label(label).Style(size)
+			// A formula's paths are in currentColor, the text's.
+			ui.Image(img).Label(label).Style(size, s.TextColor(s.Palette.Text))
 		case *ui.Bitmap:
 			ui.Image(img).Label(label).Style(size)
 		}

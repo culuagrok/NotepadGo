@@ -47,8 +47,9 @@ type group struct {
 	quitting bool     // the app quits: its windows close, keeping their tabs
 	discard  bool     // quit without keeping unsaved changes
 
-	wrap           *bool // View > Word Wrap for every tab; nil: Markdown only
-	outline        *bool // View > Outline for every window; nil: on
+	wrap           *bool  // View > Word Wrap for every tab; nil: Markdown only
+	newMode        string // File > New Note Mode: modePlain, modeMarkdown or modePaper
+	outline        *bool  // View > Outline for every window; nil: on
 	normal, sticky editorAppearance
 	backgrounds    backgroundSet
 	pictures       map[string]*backgroundPicture

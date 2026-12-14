@@ -27,6 +27,10 @@ type liveMarks struct {
 	spans  []editor.TextBackground
 }
 
+// markdownSyntax is the Markdown the live preview reads: GitHub's, with
+// footnotes and math, $x$ included.
+const markdownSyntax = parser.Default | parser.ExtDollarMath
+
 // headingScale is the size of a heading's text, by its level, as a
 // multiple of the editor's.
 var headingScale = [6]float32{1.75, 1.5, 1.3, 1.15, 1.05, 1}
@@ -86,6 +90,8 @@ func (n *note) applyLive(on bool, size float32, look string, width float32) {
 			size = 13
 		}
 		n.md.Theme = &markdown.Theme{FontSize: size, CodeColors: previewCode[look]}
+		n.md.InlineMath = n.mathObject
+		n.md.Extensions = markdownSyntax
 		m = n.liveMarks(size, textWidth(width))
 	}
 	if len(m.repls) == 0 && len(n.code.Replacements()) == 0 && len(m.blocks) == 0 && len(n.code.Blocks()) == 0 &&
@@ -117,7 +123,7 @@ func (n *note) liveMarks(size, width float32) liveMarks {
 	b := n.code.Buffer
 	src := b.String()
 	if n.mdDoc == nil {
-		n.mdDoc = parser.New(parser.Default)
+		n.mdDoc = parser.New(markdownSyntax)
 	}
 	n.mdDoc.Set(src)
 	d := n.mdDoc
@@ -179,6 +185,32 @@ func (n *note) liveMarks(size, width float32) liveMarks {
 				})
 			}})
 	}
+	// inlineMath shows the formula x within text drawn, sized for text fsz
+	// large on rows lh times as high, once it is, but while a caret is on
+	// its line; until then, and when its TeX is wrong, its source shows.
+	// A line with a formula taller than its rows, as a fraction, grows to
+	// hold it (rowHeights).
+	type formula struct {
+		start, end int
+		a          *asset
+		fsz        float32
+		line       int
+	}
+	var formulas []formula
+	rowHeights := map[int]float32{} // line → height of its rows, × its font's size
+	inlineMath := func(x *parser.Inline, fsz, lh float32) {
+		line := lineOf(x.Start)
+		if carets[line] || lineOf(max(x.Start, x.End-1)) != line || strings.TrimSpace(x.Text) == "" {
+			return
+		}
+		a := mathAsset(x.Text, x.Display, fsz, n.post)
+		if a == nil || a.err != nil {
+			return
+		}
+		formulas = append(formulas, formula{x.Start, x.End, a, fsz, line})
+		need := min(max(lh, (a.h+6)/fsz), maxMathRows)
+		rowHeights[line] = max(rowHeights[line], need)
+	}
 	skip := -1 // blocks before it are drawn in place, as a table's cells
 	for i := 1; i < d.Len(); i++ {
 		bl := d.Block(i)
@@ -202,7 +234,8 @@ func (n *note) liveMarks(size, width float32) liveMarks {
 			} else if u := last + 1; u < b.LineCount() && isSetextLine(b.Line(u)) && !carets[u] {
 				hide(lineStart(u), lineStart(u)+len(b.Line(u))) // its === or --- line
 			}
-			m.inlines(d, i, src, hide)
+			hs := size * headingScale[bl.Level-1]
+			m.inlines(d, i, src, hide, func(x *parser.Inline) { inlineMath(x, hs, 1.4) })
 		case parser.Paragraph:
 			if pics := pictures(d.Inlines(i)); pics != nil {
 				if !touched(first, last) {
@@ -220,7 +253,18 @@ func (n *note) liveMarks(size, width float32) liveMarks {
 				}
 				continue
 			}
-			m.inlines(d, i, src, hide)
+			m.inlines(d, i, src, hide, func(x *parser.Inline) { inlineMath(x, size, 1.5) })
+		case parser.MathBlock:
+			tex := strings.TrimSpace(d.Lines(i))
+			if bl.Open || tex == "" || touched(first, last) {
+				continue
+			}
+			f := mathAsset(tex, true, size, n.post)
+			inPlace(first, last, assetHeight([]*asset{f}, width), "Formula", func() {
+				ui.Column().Style(assetBox, s.Align(s.Center)).Children(func() {
+					assetView(f, "Formula", "Formula", width)
+				})
+			})
 		case parser.ThematicBreak:
 			inPlace(first, last, 12, "Horizontal rule", func() {
 				ui.Box().Style(s.Width(s.Fill), s.Padding(5, 0)).Children(func() { ui.Box().Style(ruleLine) })
@@ -293,13 +337,31 @@ func (n *note) liveMarks(size, width float32) liveMarks {
 			m.repls = append(m.repls, editor.Replacement{Start: bl.Start, End: bl.Start + 1, Text: "•"})
 		}
 	}
+	for _, f := range formulas {
+		m.repls = append(m.repls, n.mathReplacement(f.start, f.end, f.a, f.fsz, f.fsz*rowHeights[f.line]))
+	}
+	for line, lh := range rowHeights {
+		k := slices.IndexFunc(m.styles, func(st editor.LineStyle) bool { return st.Line == line })
+		switch {
+		case k >= 0:
+			m.styles[k].LineHeight = max(m.styles[k].LineHeight, lh)
+		case lh > 1.5:
+			m.styles = append(m.styles, editor.LineStyle{Line: line, LineHeight: lh})
+		}
+	}
 	slices.SortFunc(m.repls, func(a, b editor.Replacement) int { return a.Start - b.Start })
+	slices.SortFunc(m.styles, func(a, b editor.LineStyle) int { return a.Line - b.Line })
 	return m
 }
 
+// maxMathRows is how high, as a multiple of the text's size, the rows of
+// a line grow to hold a formula: a taller one shrinks to fit.
+const maxMathRows = 3.5
+
 // inlines hides the marks of the inlines of block i: those around
-// emphasis, code and the text of links, and fills code with a color.
-func (m *liveMarks) inlines(d *parser.Document, i int, src string, hide func(start, end int)) {
+// emphasis, code and the text of links, and fills code with a color;
+// math gives its formulas.
+func (m *liveMarks) inlines(d *parser.Document, i int, src string, hide func(start, end int), math func(x *parser.Inline)) {
 	in := d.Inlines(i)
 	for k := range in {
 		x := &in[k]
@@ -316,6 +378,8 @@ func (m *liveMarks) inlines(d *parser.Document, i int, src string, hide func(sta
 				hide(x.Start, x.Start+w)
 				hide(x.End-w, x.End)
 			}
+		case parser.Math:
+			math(x)
 		case parser.Code:
 			w := 0
 			for x.Start+w < x.End && src[x.Start+w] == '`' {
@@ -427,4 +491,43 @@ func (n *note) taskBox(start, end int, done bool) editor.Replacement {
 				}).Children(func() { ui.Text(mark) })
 			})
 		}}
+}
+
+// mathReplacement shows the formula a, drawn for text fsz large, in
+// place of its source from start to end, on its line's baseline: one
+// taller than the line, rowH, shrinks to fit it.
+func (n *note) mathReplacement(start, end int, a *asset, fsz, rowH float32) editor.Replacement {
+	img, _ := a.img.(*ui.SVG)
+	w, h, depth := a.w, a.h, a.depth
+	if h > rowH {
+		k := rowH / h
+		w, h, depth = w*k, h*k, depth*k
+	}
+	fm := ui.Font{Family: n.code.Font.Family, Size: fsz}.Metrics()
+	base := (rowH + fm.Ascent - fm.Descent) / 2
+	top := min(max(base-(h-depth), 0), rowH-h)
+	return editor.Replacement{Start: start, End: end, Width: w + 2, Label: "Formula",
+		Content: func(e ui.Element, _ editor.Replacement) {
+			e.Children(func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(top, 0, 0, 1)).Children(func() {
+					ui.Image(img).Label("Formula").Style(s.Width(w), s.Height(h), s.Shrink(0), s.TextColor(s.Palette.Text))
+				})
+			})
+		}}
+}
+
+// mathObject draws the formula tex within the text of a table, size
+// DIPs large, once it is drawn: until then, and when its TeX is wrong,
+// its source shows.
+func (n *note) mathObject(tex string, size float32) (markdown.InlineObject, bool) {
+	a := mathAsset(tex, false, size, n.post)
+	img, ok := (*ui.SVG)(nil), false
+	if a != nil && a.err == nil {
+		img, ok = a.img.(*ui.SVG)
+	}
+	if !ok {
+		return markdown.InlineObject{}, false
+	}
+	return markdown.InlineObject{Width: a.w, Height: a.h - a.depth, Depth: a.depth,
+		Draw: func(p *ui.Painter, r ui.Rect) { p.Icon(img, r, s.Palette.Text) }}, true
 }

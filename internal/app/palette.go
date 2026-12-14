@@ -218,6 +218,10 @@ func (w *workspace) menuCommands(a *actions, items []*mygo.MenuItem, path string
 		if _, sub, ok := strings.Cut(path, " "); ok {
 			title = sub + " · " + title
 		}
+		// A command the palette has already, as Paper Mode, shows once.
+		if slices.ContainsFunc(a.items, func(c command.Item) bool { return c.Title == title }) {
+			continue
+		}
 		a.add(title, path, path+" "+it.ID, key, func() {
 			if it.IsEnabled() {
 				it.Click(it, w.win)

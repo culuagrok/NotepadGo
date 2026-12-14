@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- LaTeX in the Markdown live preview: `$x^2$` and `\(…\)` show as formulas within the text, and `$$…$$` or `\[…\]` blocks as centered display math, in tables too. Move the caret onto a line to edit its TeX. Amounts such as $5 stay text. Formulas are drawn by MathJax inside NotepadGo, with no browser or network.
+- New tabs (Ctrl+N or +) open right after the tab you are on, not at the end.
+- File > New Note Mode chooses how new tabs and sticky notes open: Plain Text, Markdown Preview or Paper Mode. The choice is kept for the next launch.
+- Ctrl+Alt+N (View > Sticky Note) on a window with several tabs turns only the tab you are on into a sticky note. Before, the whole window and all its tabs became one. The note's window button, or Ctrl+Alt+N again, puts it back among the tabs of your window.
+- Paper Mode is in the View menu, checked for tabs on paper.
+- Built on MyGo 1.0 (beta 13): Undo, Cut and Paste from the Edit menu show their result at once, a shortcut no longer also types its key on Windows, the command palette follows the theme, and idle windows free their graphics memory again.
+
 ## 1.0.0
 
 - Press Ctrl+Shift+P to run commands by name. The palette remembers your last three commands across restarts. Press Enter to repeat the most recent one. Selection and window actions are available from the palette, keeping the menu bar compact.

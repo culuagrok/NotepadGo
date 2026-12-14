@@ -6,14 +6,15 @@
 // so that quitting asks nothing and the next launch brings them back, as
 // Notepad++'s session snapshot does. It has syntax highlighting
 // (ui/editor), a Markdown live preview in the editor, as Obsidian's, with
-// Mermaid diagrams (View > Markdown Preview, Ctrl+Shift+V; livepreview.go),
+// Mermaid diagrams and LaTeX math (View > Markdown Preview, Ctrl+Shift+V; livepreview.go),
 // a File menu with New Tab, Open, Open Recent,
 // Save, Save As, Save All, Revert, Encoding, Reopen with Encoding, Line
 // Endings, Close Tab, Close All Tabs and Exit, native file dialogs, the
 // file name and a "*" for unsaved changes in the title, a Save / Don't
 // Save / Cancel prompt before a tab with unsaved changes closes, View >
 // Theme (System, Light and Dark, and the app's own: Paper, Mint, Gray,
-// Midnight and Coffee; theme.go), View > Outline, the headings of a
+// Midnight and Coffee; theme.go), View > Paper Mode (paper.go), File >
+// New Note Mode, the mode new tabs and sticky notes open in, View > Outline, the headings of a
 // Markdown document at the right, to jump to (outline.go), View > Sticky Note and Always on Top
 // (sticky.go), and Help > About and Check for Updates (the
 // app also checks in the background, and asks before it installs an
@@ -61,6 +62,8 @@ func syncMenus(n *note) {
 	check("md-preview", n.preview)
 	check("word-wrap", n.ws.wraps(n))
 	check("outline", n.ws.group().outlineOn())
+	check("paper", n.paper)
+	check(newModeItem(n.ws.group().newMode), true)
 	check("sticky", n.ws.sticky)
 	check("on-top", n.ws.pinned)
 }
@@ -87,6 +90,22 @@ func lineEndingItems() (items []*mygo.MenuItem) {
 			Click: func(_ *mygo.MenuItem, win *mygo.Window) {
 				if n := noteOf(win); n != nil {
 					n.setLineEnding(id)
+				}
+			},
+		})
+	}
+	return items
+}
+
+// newModeItems are the items of File > New Note Mode.
+func newModeItems() (items []*mygo.MenuItem) {
+	for _, m := range newModes {
+		mode := m.id
+		items = append(items, &mygo.MenuItem{
+			ID: newModeItem(mode), Label: m.label, Type: mygo.MenuItemRadio, Checked: mode == modePlain,
+			Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+				if w := workspaceOf(win); w != nil {
+					w.group().setNewMode(mode)
 				}
 			},
 		})
@@ -280,6 +299,7 @@ func appMenuItems(current string) []*mygo.MenuItem {
 		{Label: "File", Submenu: []*mygo.MenuItem{
 			command("New Tab", "CmdOrCtrl+N", (*workspace).newTab),
 			command("New Window", "CmdOrCtrl+Shift+N", (*workspace).newWindow),
+			{Label: "New Note Mode", Submenu: newModeItems()},
 			command("Open…", "CmdOrCtrl+O", (*workspace).openDialog),
 			{Role: mygo.RoleOpenRecent},
 			mygo.Separator(),
@@ -307,6 +327,12 @@ func appMenuItems(current string) []*mygo.MenuItem {
 						n.togglePreview()
 					}
 				}},
+			{ID: "paper", Label: "Paper Mode", Type: mygo.MenuItemCheckbox, Accelerator: "CmdOrCtrl+Alt+P",
+				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+					if w := workspaceOf(win); w != nil {
+						w.togglePaper()
+					}
+				}},
 			{ID: "word-wrap", Label: "Word Wrap", Type: mygo.MenuItemCheckbox, Accelerator: "Alt+Z",
 				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
 					if w := workspaceOf(win); w != nil {
@@ -323,7 +349,7 @@ func appMenuItems(current string) []*mygo.MenuItem {
 			{ID: "sticky", Label: "Sticky Note", Type: mygo.MenuItemCheckbox, Accelerator: "CmdOrCtrl+Alt+N",
 				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
 					if w := workspaceOf(win); w != nil {
-						w.setSticky(!w.sticky)
+						w.toggleSticky()
 					}
 				}},
 			{ID: "on-top", Label: "Always on Top", Type: mygo.MenuItemCheckbox, Accelerator: "CmdOrCtrl+Alt+T",
