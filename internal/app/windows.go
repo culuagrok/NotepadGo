@@ -37,10 +37,13 @@ func (w *workspace) trackedAppearance() *editorAppearance {
 
 // group is the app's windows and what they share. Main thread only.
 type group struct {
-	prefs   *preferences
-	windows []*workspace
-	focused *workspace // the window last focused, where menu commands go
-	clock   uint64     // counts the focusing of windows (focus)
+	reminderTray    *mygo.Tray
+	reminders       *reminderRunner
+	reminderHistory reminderHistory
+	prefs           *preferences
+	windows         []*workspace
+	focused         *workspace // the window last focused, where menu commands go
+	clock           uint64     // counts the focusing of windows (focus)
 
 	session  *session // nil: nothing is kept
 	queued   bool     // a session snapshot is due

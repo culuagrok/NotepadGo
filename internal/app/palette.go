@@ -3,6 +3,7 @@ package app
 import (
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/egoist/mygo"
@@ -238,6 +239,37 @@ func (w *workspace) collectCommands(openFiles, openFonts func(), ctx *ui.Context
 	}
 	w.editorCommands(&a)
 	w.editCommands(&a, ctx)
+	if all || w.active().canInsertSubscriptionTracker() {
+		a.add("edit.insertSubscriptionTracker", "Insert Subscription Tracker", "Markdown · Insert a sample subscription table",
+			"markdown table subscriptions billing recurring tracker template", ui.KeyShortcut{}, func() {
+				if n := w.active(); n.canInsertSubscriptionTracker() {
+					now := time.Now()
+					if ctx != nil {
+						now = ctx.Now().Local()
+					}
+					n.insertSubscriptionTracker(now)
+				}
+			})
+	}
+	a.add("window.subscriptionInsights", "Subscription Insights", "Subscriptions · Costs and forecasts across all open trackers",
+		"spending analytics billing forecast renewals monthly yearly", ui.KeyShortcut{}, w.openSubscriptionInsights)
+	a.add(hideToTrayCommandID, hideToTrayCommandTitle,
+		"Subscriptions · Keep reminders running in the system tray",
+		"subscriptions reminders tray background hide minimize", ui.KeyShortcut{}, func() {
+			w.hideToTrayForReminders(ctx)
+		})
+	if !testBuild {
+		a.add(enableOpenAtLoginCommandID, enableOpenAtLoginCommandTitle,
+			"Startup · Start "+appName+" when you sign in",
+			"startup autostart login boot subscriptions reminders", ui.KeyShortcut{}, func() {
+				w.setOpenAtLogin(true, ctx)
+			})
+		a.add(disableOpenAtLoginCommandID, disableOpenAtLoginCommandTitle,
+			"Startup · Do not start "+appName+" when you sign in",
+			"startup autostart login boot subscriptions reminders", ui.KeyShortcut{}, func() {
+				w.setOpenAtLogin(false, ctx)
+			})
+	}
 	if all || w.win != nil {
 		a.add("window.minimize", "Minimize Window", "Window", "", ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyM}, w.win.Minimize)
 		a.add("window.close", "Close Window", "Window", "", ui.KeyShortcut{}, w.win.Close)

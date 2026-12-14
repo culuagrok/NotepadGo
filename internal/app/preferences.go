@@ -202,6 +202,7 @@ func (p *preferences) apply(i int, data []byte, v values, m *keymap) {
 		}
 		p.keyVersion.Update(inc)
 	} else {
+		oldLead := p.g.reminderLead()
 		p.current = v
 		for _, s := range p.defs {
 			if s.apply != nil {
@@ -210,6 +211,9 @@ func (p *preferences) apply(i int, data []byte, v values, m *keymap) {
 		}
 		// Retain exact float32 values from the editor for future change detection.
 		p.current = p.capture()
+		if p.g.reminders != nil && oldLead != p.g.reminderLead() {
+			p.g.resetReminderTimer()
+		}
 		if w := p.g.target(); w != nil {
 			syncMenus(w.active())
 		}
