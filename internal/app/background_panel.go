@@ -169,14 +169,11 @@ func (n *note) moveBackgroundView() {
 			}
 		}
 	})
-	layer.OnKey(func(ev ui.KeyEvent) bool {
-		if ev.Mods != 0 {
-			return false
-		}
+	move := func(key ui.Key) bool {
 		r := size.Get()
 		b := n.background()
 		b = b.free(r, g.picture(b.Path).bitmap)
-		switch ev.Key {
+		switch key {
 		case ui.KeyEscape, ui.KeyEnter:
 			n.showSettings()
 			return true
@@ -193,6 +190,26 @@ func (n *note) moveBackgroundView() {
 		}
 		n.setBackground(b)
 		return true
+	}
+	layer.OnKey(func(ev ui.KeyEvent) bool {
+		if g.prefs == nil {
+			return ev.Mods == 0 && move(ev.Key)
+		}
+		return n.ws.route("background", ui.KeyShortcut{Key: ev.Key, Mods: ev.Mods}, func(id string) bool {
+			switch id {
+			case "background.done":
+				return move(ui.KeyEscape)
+			case "background.up":
+				return move(ui.KeyUp)
+			case "background.down":
+				return move(ui.KeyDown)
+			case "background.left":
+				return move(ui.KeyLeft)
+			case "background.right":
+				return move(ui.KeyRight)
+			}
+			return false
+		})
 	})
 	win := ui.Current().Size()
 	layer.Children(func() {

@@ -117,6 +117,7 @@ var swatchIcons = sync.OnceValue(func() map[string]*mygo.MenuIcon {
 
 // colorMenu fills m with the colors of the note of w, its own checked.
 func (w *workspace) colorMenu(m *ui.Menu) {
+	m.Item("Preferences…").OnClick(func() { w.openPreferences(false) })
 	m.Item("Background…").OnClick(func() {
 		if n := w.active(); n != nil {
 			n.showSettings()

@@ -26,6 +26,15 @@ var selectionBindings = []editor.Binding{
 // editorInput sees the input of n's editor before it: the chords of
 // Ctrl+K.
 func (n *note) editorInput(ev editor.InputEvent) bool {
+	if n.ws != nil && n.ws.group().prefs != nil {
+		switch ev.Kind {
+		case editor.InputPointerDown:
+			n.ws.chordState = pendingKeys{}
+		case editor.InputKeyDown:
+			return n.ws.dispatch("editor", ui.KeyShortcut{Mods: ev.Mods, Key: ev.Key})
+		}
+		return false
+	}
 	switch ev.Kind {
 	case editor.InputPointerDown:
 		n.chordK = false

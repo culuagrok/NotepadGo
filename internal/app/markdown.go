@@ -88,12 +88,13 @@ func (n *note) syncText() bool {
 // editorLook is what the editor of a note shows as the window and the
 // zoom have it.
 type editorLook struct {
-	paper  paperStyle // zero outside paper mode
-	family string
-	size   float32
-	wrap   bool
-	path   string
-	theme  string // the look of View > Theme
+	options uint64
+	paper   paperStyle // zero outside paper mode
+	family  string
+	size    float32
+	wrap    bool
+	path    string
+	theme   string // the look of View > Theme
 	// sticky tells that it shows in a sticky note: without line numbers,
 	// its lines wrapped.
 	sticky bool
@@ -112,6 +113,9 @@ func (n *note) look() editorLook {
 	look := editorLook{
 		family: family, size: n.ws.textSize(), wrap: n.ws.wraps(n), path: n.path,
 		theme: ui.Untrack(n.ws.codeLook), sticky: n.ws != nil && n.ws.sticky, live: n.liveOn(),
+	}
+	if n.ws != nil && n.ws.group().prefs != nil {
+		look.options = n.ws.group().prefs.version.Peek()
 	}
 	if n.paper && n.ws != nil {
 		look.paper = n.ws.appearance().Paper
@@ -132,6 +136,12 @@ func (n *note) applyLook(l editorLook) {
 	n.code.Font.Family = l.family
 	n.code.SoftWrap = l.wrap || l.sticky || l.live
 	n.code.LineNumbers = editor.LineNumbersOn
+	n.code.NoActiveLine = false
+	n.code.NoIndentGuides = false
+	n.code.NoFolding = false
+	if n.ws != nil && n.ws.group().prefs != nil {
+		n.ws.group().prefs.current.editorOptions(n.code)
+	}
 	if l.sticky || l.live {
 		n.code.LineNumbers = editor.LineNumbersOff
 	}
@@ -145,9 +155,6 @@ func (n *note) applyLook(l editorLook) {
 		n.code.Theme = &theme
 	}
 	n.code.LineHeight = 0
-	n.code.NoActiveLine = false
-	n.code.NoIndentGuides = false
-	n.code.NoFolding = false
 	if l.paper.Size > 0 {
 		n.code.LineHeight = l.paper.lineHeight()
 		n.code.Theme = l.paper.theme()
@@ -164,9 +171,21 @@ func (n *note) applyLook(l editorLook) {
 // follows the edits, the zoom and word wrap.
 func (n *note) editorPane() {
 	n.applyLook(n.look())
+	if n.ws != nil {
+		if p := n.ws.group().prefs; p != nil {
+			ui.Watch(p.keyVersion.Get, func(uint64, uint64) { n.code.Bindings = p.keys.editorBindings; n.code.Refresh() })
+		}
+	}
 	n.paperSheet(func() {
 		ed := editor.View(n.code).Key("editor").Style(s.Grow(1), s.Width(s.Fill)).AutoFocus()
 		n.width = ed.Size()
+		if n.ws != nil {
+			ui.Watch(ed.Focused, func(on, _ bool) {
+				if !on {
+					n.ws.chordState = pendingKeys{}
+				}
+			})
+		}
 		ui.Watch(func() bool { n.ver.Get(); return n.settingsOpen }, func(open, wasOpen bool) {
 			if wasOpen && !open && !n.movingBackground {
 				ed.Focus(ui.FocusOptions{PreventScroll: true})

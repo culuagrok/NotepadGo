@@ -124,7 +124,7 @@ func encodingItems() (set, reopen []*mygo.MenuItem) {
 				}
 			},
 		})
-		reopen = append(reopen, &mygo.MenuItem{
+		reopen = append(reopen, &mygo.MenuItem{ID: "reopen-" + id,
 			Label: e.Label,
 			Click: func(_ *mygo.MenuItem, win *mygo.Window) {
 				if n := noteOf(win); n != nil {
@@ -167,6 +167,7 @@ func start() {
 	notepad = g
 	w := g.newWorkspace()
 	w.restore()
+	g.loadPreferences()
 	wd, _ := os.Getwd()
 	pending.Lock()
 	paths := append(fileArgs(os.Args[1:], wd), pending.paths...)
@@ -238,6 +239,7 @@ func showWindow(w *workspace, pos *mygo.Point, width, height int) {
 	w.win = win
 	// A window that becomes a sticky note, or a window again, is made
 	// anew (setSticky): the old one, closing, has nothing to do.
+	win.OnBlur(func() { w.chordState = pendingKeys{} })
 	win.OnFocus(func() {
 		if w.win != win {
 			return
@@ -302,6 +304,9 @@ func appMenuItems(current string) []*mygo.MenuItem {
 			{Label: "New Note Mode", Submenu: newModeItems()},
 			command("Open…", "CmdOrCtrl+O", (*workspace).openDialog),
 			{Role: mygo.RoleOpenRecent},
+			mygo.Separator(),
+			command("Preferences…", "CmdOrCtrl+,", func(w *workspace) { w.openPreferences(false) }),
+			command("Keyboard Shortcuts…", "", func(w *workspace) { w.openPreferences(true) }),
 			mygo.Separator(),
 			command("Save", "CmdOrCtrl+S", func(w *workspace) { w.save(w.active(), saveNormal, nil) }),
 			command("Save As…", "CmdOrCtrl+Shift+S", func(w *workspace) { w.save(w.active(), saveAs, nil) }),

@@ -97,7 +97,11 @@ Search **SJIS** in the palette or use the shortcuts below. The editor displays U
 - Light and dark themes that follow the system, or switch them with Ctrl+Shift+D. View > Theme also has Paper (warm, yellowed paper like an old book) and Mint, and three dark ones: Gray, Midnight and Coffee. Your choice is kept for the next launch.
 - Sticky notes: right-click a tab and choose Open as Sticky Note, or press Ctrl+Alt+N (View > Sticky Note), and the document becomes a small note with no title bar, menu bar, tabs or status bar, only a slim bar you drag it by. Give each note its own color (yellow, green, pink, purple, blue, orange, charcoal, or the theme's) with the drop button or a right-click on its bar. Click the pin to keep it on top of other windows (it turns red; Ctrl+Alt+T or View > Always on Top too). Ctrl+Alt+N on a window with several tabs makes only the tab shown a note. Ctrl+N in a note makes another note; a file opened from a note asks whether to open it in a new sticky note or in place of the note's document, Alt shows the menus, and the window button (or Ctrl+Alt+N again) puts it back among the tabs of your window, or turns it into a window when you have none. Notes come back, pinned or not, at the next launch.
 
-## Keyboard shortcuts
+## Preferences and keyboard shortcuts
+
+Use **File > Preferences** (Ctrl+,) to search settings or **File > Keyboard Shortcuts** (Ctrl+K, Ctrl+S) to record a shortcut or chord. See suggestions from Notepad++, Sublime Text and VS Code, review conflicts before reassigning, or choose **Edit JSON** for side-by-side defaults and user overrides. [Preferences guide](docs/preferences.md)
+
+### Default shortcuts
 
 | Action | Shortcut |
 | --- | --- |

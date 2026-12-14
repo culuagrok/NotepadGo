@@ -37,6 +37,7 @@ func (w *workspace) trackedAppearance() *editorAppearance {
 
 // group is the app's windows and what they share. Main thread only.
 type group struct {
+	prefs   *preferences
 	windows []*workspace
 	focused *workspace // the window last focused, where menu commands go
 	clock   uint64     // counts the focusing of windows (focus)
@@ -372,6 +373,9 @@ func (w *workspace) closing(e *mygo.CloseEvent) {
 	g := w.group()
 	switch {
 	case w.closed || g.quitting:
+	case len(g.windows) == 1 && g.prefs != nil && g.prefs.window != nil && g.quit != nil:
+		e.PreventDefault()
+		g.quit()
 	case len(g.windows) > 1 && !w.sticky && !g.otherDesk(w):
 		e.PreventDefault()
 		if g.quit != nil {

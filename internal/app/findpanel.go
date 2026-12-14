@@ -133,15 +133,16 @@ func (n *note) findPanel(f *editor.FindBar) {
 	}
 	small := s.FontSize(t.FontSize - 1)
 
+	tips := map[string]string{"Regular expression": "findPanel.regex", "Match case": "findPanel.case", "Whole word": "findPanel.word", "Find next": "find.next", "Find previous": "find.previous", "Select every match": "findPanel.all", "Show or hide Replace": "find.replace", "Close": "findPanel.close", "Replace this match and find the next": "replacement.replace", "Replace every match, as one undo": "replacement.replaceAll"}
 	toggle := func(on *ui.Signal[bool], label, tip string) {
-		ui.ToggleBase(on).Label(tip).Tooltip(tip).KeepFocus().
+		ui.ToggleBase(on).Label(tip).Tooltip(n.ws.keyTip(tip, tips[tip])).KeepFocus().
 			Style(s.Width(t.Space(7)), s.Height(t.Space(7)), s.Align(s.Center), s.Justify(s.Center),
 				s.Radius(t.Radius-2), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				s.Checked(s.Background(s.Palette.Accent.Alpha(0.22)), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.Accent))).
 			Children(func() { ui.Text(label).Style(small, s.Font("monospace")) })
 	}
 	button := func(label, tip string, enabled func() bool, fn func()) {
-		ui.Button(label).Tooltip(tip).Disabled(func() bool { return !enabled() }).KeepFocus().
+		ui.Button(label).Tooltip(n.ws.keyTip(tip, tips[tip])).Disabled(func() bool { return !enabled() }).KeepFocus().
 			Style(s.Padding(t.Space(1), t.Space(2.5)), small).OnClick(fn)
 	}
 	found := func() bool { return count() > 0 }
@@ -153,16 +154,53 @@ func (n *note) findPanel(f *editor.FindBar) {
 	// Sublime Text's keys for the options, while the panel has the
 	// keyboard; Escape closes it.
 	flip := func(sig *ui.Signal[bool]) func() { return func() { sig.Set(!sig.Peek()) } }
-	panel.OnShortcut(ui.Alt, ui.KeyR, flip(regex)).
-		OnShortcut(ui.Alt, ui.KeyC, flip(f.CaseSensitive())).
-		OnShortcut(ui.Alt, ui.KeyW, flip(f.WholeWord())).
-		OnShortcut(ui.Alt, ui.KeyEnter, func() { findAll(f) }).
-		OnShortcut(0, ui.KeyEscape, f.Close)
+	custom := n.ws != nil && n.ws.group().prefs != nil
+	field := func(in *ui.TextInputElement, scope string) *ui.TextInputElement {
+		if !custom {
+			return in
+		}
+		return in.OnSubmit(func() {}).OnTextKey(func(ev ui.TextKey) bool {
+			return n.ws.route(scope, ui.KeyShortcut{Key: ev.Key, Mods: ev.Mods}, func(id string) bool {
+				switch id {
+				case "query.next":
+					f.Next()
+				case "query.previous":
+					f.Previous()
+				case "replacement.replace":
+					f.Replace()
+				case "replacement.replaceAll":
+					f.ReplaceAll()
+				case "findPanel.regex":
+					flip(regex)()
+				case "findPanel.case":
+					flip(f.CaseSensitive())()
+				case "findPanel.word":
+					flip(f.WholeWord())()
+				case "findPanel.close":
+					f.Close()
+				case "findPanel.all":
+					findAll(f)
+				default:
+					return false
+				}
+				return true
+			})
+		})
+	}
+	if custom {
+		panel.OnKey(func(ev ui.KeyEvent) bool { return n.ws.dispatch("find", ui.KeyShortcut{Key: ev.Key, Mods: ev.Mods}) })
+	} else {
+		panel.OnShortcut(ui.Alt, ui.KeyR, flip(regex)).
+			OnShortcut(ui.Alt, ui.KeyC, flip(f.CaseSensitive())).
+			OnShortcut(ui.Alt, ui.KeyW, flip(f.WholeWord())).
+			OnShortcut(ui.Alt, ui.KeyEnter, func() { findAll(f) }).
+			OnShortcut(0, ui.KeyEscape, f.Close)
+	}
 	panel.Children(func() {
 		ui.Row().Style(s.Gap(t.Space(1))).Children(func() {
-			toggle(regex, ".*", "Regular expression (Alt+R)")
-			toggle(f.CaseSensitive(), "Aa", "Match case (Alt+C)")
-			toggle(f.WholeWord(), "\"\"", "Whole word (Alt+W)")
+			toggle(regex, ".*", "Regular expression")
+			toggle(f.CaseSensitive(), "Aa", "Match case")
+			toggle(f.WholeWord(), "\"\"", "Whole word")
 			toggle(f.InSelection(), "[ ]", "In selection")
 		})
 		ui.Text("Find:").Style(small, s.TextColor(s.Palette.TextMuted))
@@ -170,7 +208,7 @@ func (n *note) findPanel(f *editor.FindBar) {
 			ui.Box().Style(s.Grow(1)).Children(func() {
 				// The panel shows a moment after the bar opens: it takes the
 				// focus as the editor's bar would, the query selected.
-				f.QueryInput(ui.TextInput(f.Query()).Placeholder("Find").SetTextSelection(0, math.MaxInt)).Label("Find").Invalid(f.Invalid()).AutoFocus().
+				field(f.QueryInput(ui.TextInput(f.Query()).Placeholder("Find").SetTextSelection(0, math.MaxInt)), "query").Label("Find").Invalid(f.Invalid()).AutoFocus().
 					Style(small, s.Font("monospace"), s.Width(s.Fill))
 			})
 			ui.Text(func() string {
@@ -190,13 +228,13 @@ func (n *note) findPanel(f *editor.FindBar) {
 					}))
 		})
 		ui.Row().Style(s.Gap(t.Space(1))).Children(func() {
-			button("Find", "Find next (Enter, F3)", found, f.Next)
-			button("Find Prev", "Find previous (Shift+Enter, Shift+F3)", found, f.Previous)
-			button("Find All", "Select every match (Alt+Enter)", found, func() { findAll(f) })
+			button("Find", "Find next", found, f.Next)
+			button("Find Prev", "Find previous", found, f.Previous)
+			button("Find All", "Select every match", found, func() { findAll(f) })
 			if f.CanReplace() {
-				button("⇅", "Show or hide Replace (Ctrl+H)", always, flip(f.Replacing()))
+				button("⇅", "Show or hide Replace", always, flip(f.Replacing()))
 			}
-			button("✕", "Close (Esc)", always, f.Close)
+			button("✕", "Close", always, f.Close)
 		})
 		ui.Show(f.Replacing(), func() {
 			ui.Box()
@@ -207,11 +245,11 @@ func (n *note) findPanel(f *editor.FindBar) {
 				}
 				return "Replace"
 			}
-			f.ReplacementInput(ui.TextInput(n.find.replace).Placeholder(hint)).Label("Replace").
+			field(f.ReplacementInput(ui.TextInput(n.find.replace).Placeholder(hint)), "replacement").Label("Replace").
 				Style(small, s.Font("monospace"), s.Width(s.Fill))
 			ui.Row().Style(s.Gap(t.Space(1))).Children(func() {
-				button("Replace", "Replace this match and find the next (Enter)", found, f.Replace)
-				button("Replace All", "Replace every match, as one undo (Ctrl+Enter)", found, f.ReplaceAll)
+				button("Replace", "Replace this match and find the next", found, f.Replace)
+				button("Replace All", "Replace every match, as one undo", found, f.ReplaceAll)
 			})
 		})
 	})

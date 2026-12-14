@@ -33,29 +33,29 @@ func (w *workspace) editCommands(a *actions, c *ui.Context) {
 		}
 	}
 	none := ui.KeyShortcut{}
-	a.add("Permute Lines · Shuffle", "Edit · Lines, or all of them", "random shuffle lines permute", none, on((*note).shuffleLines))
+	a.add("edit.shuffleLines", "Permute Lines · Shuffle", "Edit · Lines, or all of them", "random shuffle lines permute", none, on((*note).shuffleLines))
 	for _, p := range []struct {
-		name, keywords string
-		op             permutation
+		id, name, keywords string
+		op                 permutation
 	}{
-		{"Sort", "case insensitive", sortSels},
-		{"Sort (Case Sensitive)", "", sortSelsCase},
-		{"Reverse", "", reverseSels},
-		{"Unique", "dedupe duplicate", uniqueSels},
-		{"Shuffle", "random", shuffleSels},
+		{"sort", "Sort", "case insensitive", sortSels},
+		{"sortCase", "Sort (Case Sensitive)", "", sortSelsCase},
+		{"reverse", "Reverse", "", reverseSels},
+		{"unique", "Unique", "dedupe duplicate", uniqueSels},
+		{"shuffle", "Shuffle", "random", shuffleSels},
 	} {
-		a.add("Permute Selections · "+p.name, "Edit · Multiple selections", "permute selections multiple cursors "+p.keywords, none,
+		a.add("edit.permute."+p.id, "Permute Selections · "+p.name, "Edit · Multiple selections", "permute selections multiple cursors "+p.keywords, none,
 			on(func(n *note) { n.permuteSelections(p.op) }))
 	}
-	a.add("Convert Case · Swap Case", "Edit · Selection, or the word", "invert toggle case upper lower", none, on((*note).swapCase))
+	a.add("edit.swapCase", "Convert Case · Swap Case", "Edit · Selection, or the word", "invert toggle case upper lower", none, on((*note).swapCase))
 	for _, wd := range wrapWidths {
-		a.add("Wrap Paragraph at "+strconv.Itoa(wd)+" Characters", "Edit · Wrap", "hard wrap reflow fill paragraph columns", none,
+		a.add("edit.wrap"+strconv.Itoa(wd), "Wrap Paragraph at "+strconv.Itoa(wd)+" Characters", "Edit · Wrap", "hard wrap reflow fill paragraph columns", none,
 			on(func(n *note) { n.wrapParagraphs(wd) }))
 	}
-	a.add("Invert Selection", "Selection", "selection invert", none, on((*note).invertSelection))
-	a.add("Expand Selection to Paragraph", "Selection", "selection expand paragraph", none, on((*note).selectParagraphs))
-	a.add("Expand Selection to Indentation", "Selection", "selection expand indentation block", none, on((*note).selectIndentation))
-	a.add("Paste and Indent", "Edit", "paste reindent indentation", none, on(func(n *note) { n.pasteAndIndent(c.Clipboard().Text()) }))
+	a.add("edit.invertSelection", "Invert Selection", "Selection", "selection invert", none, on((*note).invertSelection))
+	a.add("edit.selectParagraph", "Expand Selection to Paragraph", "Selection", "selection expand paragraph", none, on((*note).selectParagraphs))
+	a.add("edit.selectIndentation", "Expand Selection to Indentation", "Selection", "selection expand indentation block", none, on((*note).selectIndentation))
+	a.add("edit.pasteAndIndent", "Paste and Indent", "Edit", "paste reindent indentation", none, on(func(n *note) { n.pasteAndIndent(c.Clipboard().Text()) }))
 }
 
 // shuffle reorders n elements at random, swapping with swap; tests make

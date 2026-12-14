@@ -140,7 +140,7 @@ func TestPaletteListsPaperModeOnce(t *testing.T) {
 		t.Fatal("the View menu lacks Paper Mode")
 	}
 	var all actions
-	all.add("Paper Mode", "", "", ui.KeyShortcut{Mods: ui.Cmd | ui.Alt, Key: ui.KeyP}, w.togglePaper)
+	all.add("view.paper", "Paper Mode", "", "", ui.KeyShortcut{Mods: ui.Cmd | ui.Alt, Key: ui.KeyP}, w.togglePaper)
 	w.menuCommands(&all, appMenuItems("system"), "")
 	k := 0
 	for _, c := range all.items {

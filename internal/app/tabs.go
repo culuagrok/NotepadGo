@@ -23,9 +23,11 @@ import (
 // dialogs and file I/O run on goroutines, which hand their results back
 // with later.
 type workspace struct {
-	win   *mygo.Window // nil in tests
-	notes []*note
-	cur   int // the index of the tab shown
+	runAction  func(string) bool
+	chordState pendingKeys
+	win        *mygo.Window // nil in tests
+	notes      []*note
+	cur        int // the index of the tab shown
 
 	shown  *note // the tab the window last showed
 	reveal bool  // scroll the tab shown into view
@@ -673,8 +675,7 @@ func (w *workspace) view() {
 		OnFileDrop(w.openDropped).OnFileDragOver(fileOver.Set).
 		Children(func() {
 			w.palettes()
-			ui.Shortcut(ui.Ctrl, ui.KeyTab, func() { w.cycle(1) })
-			ui.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab, func() { w.cycle(-1) })
+			w.registerKeys()
 			ui.DynamicOn(func() bool { w.ver.Get(); return w.sticky }, func(sticky bool) {
 				if sticky {
 					w.stickyBar()
@@ -737,7 +738,7 @@ func (w *workspace) tabBar() {
 			ui.ScrollView().Key("tab-scroll").Scrollbars(false).Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1)).Children(func() {
 				ui.DynamicOn(func() string { w.ver.Get(); return w.tabIDs() }, func(string) { w.tabList() })
 			})
-			ui.ButtonBase().Key("new-tab").Label("New tab").Tooltip("New tab (Ctrl+N)").
+			ui.ButtonBase().Key("new-tab").Label("New tab").Tooltip(w.keyTip("New tab", "file.new")).
 				Style(s.Width(t.Space(7)), s.Height(t.Space(7)), s.Align(s.Center), s.Justify(s.Center), s.Radius(t.Radius), s.Margin(0, t.Space(1)),
 					s.Hover(s.Background(s.Palette.SurfaceHover))).
 				Children(func() {
@@ -841,7 +842,7 @@ func (w *workspace) tab(tabs *ui.TabsParts, sel *ui.Signal[int], i int, n *note)
 		})
 	tab.Children(func() {
 		ui.Text(title).Style(s.SingleLine(true), s.MaxWidth(t.Space(50)))
-		ui.ButtonBase().Key("close").Label(func() string { return "Close " + title() }).Tooltip("Close (Ctrl+W)").KeepFocus().
+		ui.ButtonBase().Key("close").Label(func() string { return "Close " + title() }).Tooltip(w.keyTip("Close", "file.close")).KeepFocus().
 			Style(s.Width(t.Space(5)), s.Height(t.Space(5)), s.Align(s.Center), s.Justify(s.Center), s.Radius(t.Radius-2),
 				s.Hover(s.Background(s.Palette.Border))).
 			Children(func() {

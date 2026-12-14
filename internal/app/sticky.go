@@ -314,7 +314,7 @@ func (w *workspace) stickyBar() {
 			// A note holding several documents: which it shows, and a menu
 			// of them.
 			ui.Show(func() bool { w.ver.Get(); return len(w.notes) > 1 }, func() {
-				ui.ButtonBase().Key("sticky-docs").Label("Documents in this note").Tooltip("Documents in this note (Ctrl+Tab)").KeepFocus().
+				ui.ButtonBase().Key("sticky-docs").Label("Documents in this note").Tooltip(w.keyTip("Documents in this note", "tab.next")).KeepFocus().
 					Style(s.Height(t.Space(6)), s.Padding(0, t.Space(1.5)), s.Align(s.Center), s.Justify(s.Center), s.Radius(t.Radius),
 						s.Hover(s.Background(s.Palette.SurfaceHover))).
 					Children(func() {
@@ -325,9 +325,9 @@ func (w *workspace) stickyBar() {
 					}).
 					Menu(w.documentMenu)
 			})
-			w.barButton("sticky-new", "New sticky note (Ctrl+N)", func() *ui.SVG { return ic.plus }, nil, w.newStickyNote)
+			w.barButton("sticky-new", "New sticky note", func() *ui.SVG { return ic.plus }, nil, w.newStickyNote)
 			w.barButton("sticky-color", "Note color", func() *ui.SVG { return ic.color }, nil, nil).Menu(w.colorMenu)
-			w.barButton("sticky-pin", "Keep on top (Ctrl+Alt+T)", func() *ui.SVG {
+			w.barButton("sticky-pin", "Keep on top", func() *ui.SVG {
 				w.ver.Get()
 				if w.pinned {
 					return ic.pinned
@@ -340,7 +340,7 @@ func (w *workspace) stickyBar() {
 				}
 				return s.Palette.TextMuted
 			}, func() { w.setPinned(!w.pinned) })
-			w.barButton("sticky-window", "Back to tabs (Ctrl+Alt+N)", func() *ui.SVG { return ic.window }, nil, w.unstick)
+			w.barButton("sticky-window", "Back to tabs", func() *ui.SVG { return ic.window }, nil, w.unstick)
 			w.barButton("sticky-close", "Close note", func() *ui.SVG { return ic.close }, nil, func() {
 				if w.win != nil {
 					w.win.Close()
@@ -358,7 +358,8 @@ func (w *workspace) barButton(key, label string, icon func() *ui.SVG, color func
 	if color == nil {
 		color = func() s.Color { return s.Palette.TextMuted }
 	}
-	b := ui.ButtonBase().Key(key).Label(label).Tooltip(label).KeepFocus().
+	id := map[string]string{"sticky-new": "file.new", "sticky-pin": "view.on-top", "sticky-window": "view.sticky"}[key]
+	b := ui.ButtonBase().Key(key).Label(label).Tooltip(w.keyTip(label, id)).KeepFocus().
 		Style(s.Width(t.Space(6.5)), s.Height(t.Space(6.5)), s.Align(s.Center), s.Justify(s.Center), s.Radius(t.Radius),
 			s.Hover(s.Background(s.Palette.SurfaceHover))).
 		Children(func() {
@@ -383,5 +384,10 @@ func (w *workspace) documentMenu(m *ui.Menu) {
 	m.Separator()
 	n := w.active()
 	m.Item("Move to New Note").OnClick(func() { w.stickyNote(n) })
-	m.Item("Close Document").Shortcut(ui.Cmd, ui.KeyW).OnClick(func() { w.closeTab(n, nil) })
+	closeItem := m.Item("Close Document").OnClick(func() { w.closeTab(n, nil) })
+	if k := w.firstKey("file.close"); !k.IsZero() {
+		closeItem.Shortcut(k.Mods, k.Key)
+	}
+	m.Separator()
+	m.Item("Preferences…").OnClick(func() { w.openPreferences(false) })
 }

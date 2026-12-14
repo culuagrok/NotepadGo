@@ -291,13 +291,20 @@ func applyTheme(id string) {
 // remembers it for the next launch. The groups of the menu are radio
 // groups of their own, so the items of the others are unchecked here.
 func setTheme(id string) {
+	showTheme(id)
+	if notepad != nil && notepad.prefs != nil {
+		notepad.touch()
+	} else {
+		saveTheme(id)
+	}
+}
+func showTheme(id string) {
 	applyTheme(id)
 	for _, g := range looks {
 		for _, l := range g {
 			check("theme-"+l.id, l.id == id)
 		}
 	}
-	saveTheme(id)
 }
 
 // themeMenu is View > Theme, with current checked.

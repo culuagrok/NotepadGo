@@ -67,6 +67,13 @@ func (n *note) docView() {
 	editorPane := func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(n.body)
 	}
+	if n.ws != nil && n.ws.group().prefs != nil {
+		p := n.ws.group().prefs
+		if i := p.fileIndex(n.path); i >= 0 {
+			p.jsonView(i, editorPane)
+			return
+		}
+	}
 	ui.DynamicOn(n.hasOutline, func(on bool) {
 		if !on {
 			editorPane()
@@ -150,7 +157,7 @@ func (n *note) outlineView() {
 		Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Padding(t.Space(1.5), t.Space(1), t.Space(1), t.Space(3))).Children(func() {
 				ui.Text("OUTLINE").Style(s.Grow(1), s.FontSize(t.FontSize-3), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted))
-				ui.ButtonBase().Key("outline-close").Label("Hide outline").Tooltip("Hide outline (Ctrl+Shift+O)").KeepFocus().
+				ui.ButtonBase().Key("outline-close").Label("Hide outline").Tooltip(n.ws.keyTip("Hide outline", "view.outline")).KeepFocus().
 					Style(s.Width(t.Space(5)), s.Height(t.Space(5)), s.Align(s.Center), s.Justify(s.Center), s.Radius(t.Radius-2),
 						s.Hover(s.Background(s.Palette.SurfaceHover))).
 					Children(func() {

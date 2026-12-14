@@ -159,7 +159,7 @@ func TestRecentCommands(t *testing.T) {
 	for _, query := range []string{"single selection", "reset font", "select all", "paper mode", "select all"} {
 		runPalette(t, tt, query)
 	}
-	want := recentCommands{"Select All", "Paper Mode", "Reset Font"}
+	want := recentCommands{"editor.selectAll", "view.paper", "view.resetFont"}
 	if g.recentCommands != want {
 		t.Fatalf("after repeat: %q, want %q", g.recentCommands, want)
 	}
@@ -201,7 +201,7 @@ func TestRecentCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	want = recentCommands{"Paper Mode", "Select All", "Reset Font"}
+	want = recentCommands{"view.paper", "editor.selectAll", "view.resetFont"}
 	if !w.active().paper || g.recentCommands != want {
 		t.Fatalf("clicked recent command: paper=%v, history=%q", w.active().paper, g.recentCommands)
 	}

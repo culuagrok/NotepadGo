@@ -229,7 +229,7 @@ func (n *note) statusBar() {
 			return fmt.Sprintf("%d characters", utf8.RuneCountInString(n.text))
 		}).Style(muted, s.Grow(1))
 		ui.Show(func() bool { n.ver.Get(); return n.paper }, func() {
-			ui.ButtonBase().Label("Paper settings").Tooltip("Paper settings · Ctrl+Alt+P to exit paper mode").KeepFocus().
+			ui.ButtonBase().Label("Paper settings").Tooltip("Paper settings").KeepFocus().
 				Children(func() { ui.Text("Paper").Style(s.FontSize(12), s.TextColor(s.Palette.Accent)) }).
 				OnClick(func() { n.setPaper(true, !n.settingsOpen) })
 		})
@@ -252,7 +252,7 @@ func (n *note) statusBar() {
 		}).Style(muted)
 		// The zoom, while it is not 100%: clicking it restores it.
 		ui.Show(func() bool { return n.ws != nil && n.ws.zoomed() }, func() {
-			ui.ButtonBase().Label("Restore default zoom").Tooltip("Restore default zoom (Ctrl+0)").
+			ui.ButtonBase().Label("Restore default zoom").Tooltip(n.ws.keyTip("Restore default zoom", "view.resetZoom")).
 				Children(func() {
 					ui.Text(func() string {
 						n.ws.trackedAppearance()

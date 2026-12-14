@@ -49,7 +49,19 @@ func (n *note) settingsPanel(k backgroundGroup) {
 				}
 				return s.Of()
 			}))
-	panel.OnShortcut(0, ui.KeyEscape, closePanel)
+	if w.group().prefs != nil {
+		panel.OnKey(func(e ui.KeyEvent) bool {
+			return w.route("panel", ui.KeyShortcut{Key: e.Key, Mods: e.Mods}, func(id string) bool {
+				if id != "panel.close" {
+					return false
+				}
+				closePanel()
+				return true
+			})
+		})
+	} else {
+		panel.OnShortcut(0, ui.KeyEscape, closePanel)
+	}
 	panel.Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(9), s.Padding(10, 14)).Children(func() {
 			ui.Box().Style(s.Width(17), s.Height(20)).Draw(func(p *ui.Painter, r ui.Rect) {

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Open File > Preferences (Ctrl+,) to search settings for editing, fonts, themes, Paper Mode, sticky notes and backgrounds. Choose Edit JSON to see your overrides beside read-only defaults. Valid changes apply across open windows.
+- Open File > Keyboard Shortcuts (Ctrl+K, Ctrl+S) to record a shortcut or two-key chord, add alternatives or remove a binding. See suggestions from Notepad++, Sublime Text and VS Code, and check which command already uses a key before reassigning it.
+- The editor imports your existing preferences on first use. Settings and shortcuts live in settings.json and keybindings.json in the User folder. Use More in Preferences to restore a backup or reset a file.
 - LaTeX in the Markdown live preview: `$x^2$` and `\(…\)` show as formulas within the text, and `$$…$$` or `\[…\]` blocks as centered display math, in tables too. Move the caret onto a line to edit its TeX. Amounts such as $5 stay text. Formulas are drawn by MathJax inside NotepadGo, with no browser or network.
 - New tabs (Ctrl+N or +) open right after the tab you are on, not at the end.
 - File > New Note Mode chooses how new tabs and sticky notes open: Plain Text, Markdown Preview or Paper Mode. The choice is kept for the next launch.

@@ -10,19 +10,19 @@ import (
 )
 
 var transformations = []struct {
-	name, aliases string
-	apply         func(string) string
+	id, name, aliases string
+	apply             func(string) string
 }{
-	{"Full Height → Half Height (F)", "fullwidth halfwidth 全角 半角", narrowAll},
-	{"Half Height + Hiragana → Full/Katakana (Z)", "fullwidth katakana 全角 カタカナ", widenKatakana},
-	{"Half Height + Katakana → Full/Hiragana (N)", "fullwidth hiragana 全角 ひらがな", widenHiragana},
-	{"Full Alphabetic → Half Alphabetic (A)", "alphanumeric ascii 全角英数 半角英数", func(s string) string { return strings.Map(narrowLatin, s) }},
-	{"Half Alphabetic → Full Alphabetic (M)", "alphanumeric ascii 半角英数 全角英数", func(s string) string { return strings.Map(wideLatin, s) }},
-	{"Full Katakana → Half Katakana (J)", "全角カタカナ 半角カタカナ", func(s string) string { return narrowKana(s, false) }},
-	{"Half Height Katakana → Full Katakana (K)", "半角カタカナ 全角カタカナ", func(s string) string { return wideKana(s, false, false) }},
-	{"Half Katakana → Full Hiragana (H)", "半角カタカナ 全角ひらがな", func(s string) string { return wideKana(s, true, false) }},
-	{"Tabs → Spaces", "expand tabs", func(s string) string { return tabStops(s, false) }},
-	{"Spaces → Tabs", "compress spaces", func(s string) string { return tabStops(s, true) }},
+	{"narrow", "Full Height → Half Height (F)", "fullwidth halfwidth 全角 半角", narrowAll},
+	{"wideKatakana", "Half Height + Hiragana → Full/Katakana (Z)", "fullwidth katakana 全角 カタカナ", widenKatakana},
+	{"wideHiragana", "Half Height + Katakana → Full/Hiragana (N)", "fullwidth hiragana 全角 ひらがな", widenHiragana},
+	{"narrowLatin", "Full Alphabetic → Half Alphabetic (A)", "alphanumeric ascii 全角英数 半角英数", func(s string) string { return strings.Map(narrowLatin, s) }},
+	{"wideLatin", "Half Alphabetic → Full Alphabetic (M)", "alphanumeric ascii 半角英数 全角英数", func(s string) string { return strings.Map(wideLatin, s) }},
+	{"narrowKana", "Full Katakana → Half Katakana (J)", "全角カタカナ 半角カタカナ", func(s string) string { return narrowKana(s, false) }},
+	{"wideKana", "Half Height Katakana → Full Katakana (K)", "半角カタカナ 全角カタカナ", func(s string) string { return wideKana(s, false, false) }},
+	{"wideKanaHiragana", "Half Katakana → Full Hiragana (H)", "半角カタカナ 全角ひらがな", func(s string) string { return wideKana(s, true, false) }},
+	{"tabsToSpaces", "Tabs → Spaces", "expand tabs", func(s string) string { return tabStops(s, false) }},
+	{"spacesToTabs", "Spaces → Tabs", "compress spaces", func(s string) string { return tabStops(s, true) }},
 }
 
 // Transform only nonempty ranges, using original byte offsets. One buffer
@@ -201,11 +201,15 @@ func wideKana(s string, hira, all bool) string {
 
 // Preserve visual columns at four-column stops, including wide CJK text.
 func tabStops(s string, compress bool) string {
+	return tabStopsAt(s, compress, 4)
+}
+func tabStopsAt(s string, compress bool, widthN int) string {
+	spaces := strings.Repeat(" ", widthN)
 	var b strings.Builder
 	col := 0
 	for len(s) > 0 {
-		step := 4 - col%4
-		if compress && step > 1 && strings.HasPrefix(s, "    "[:step]) {
+		step := widthN - col%widthN
+		if compress && step > 1 && strings.HasPrefix(s, spaces[:step]) {
 			b.WriteByte('\t')
 			col += step
 			s = s[step:]
@@ -219,7 +223,7 @@ func tabStops(s string, compress bool) string {
 		case '\t':
 			col += step
 			if !compress {
-				b.WriteString("    "[:step])
+				b.WriteString(spaces[:step])
 				continue
 			}
 		default:

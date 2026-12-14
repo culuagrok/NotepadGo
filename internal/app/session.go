@@ -245,15 +245,18 @@ func (a editorAppearance) normalized() editorAppearance {
 
 // snapshot is the session as the windows are now.
 func (g *group) snapshot() (sessionData, map[string]backup) {
-	d := sessionData{Version: 2, editorAppearance: g.normal.forSession(), WordWrap: g.wrap, Outline: g.outline, NewNoteMode: g.newMode}
-	d.RecentCommands = g.recentCommands
-	d.Backgrounds = g.backgrounds
-	if g.sticky != g.normal {
-		sticky := g.sticky.forSession()
-		d.StickyAppearance = &sticky
-	}
-	if wd := g.outlineWidth.Peek(); wd != outlineWidth {
-		d.OutlineWidth = wd
+	d := sessionData{Version: 2, RecentCommands: g.recentCommands}
+	// Preserve the legacy representation until a valid settings file exists.
+	if g.prefs == nil || g.prefs.problem[0] != "" {
+		d.editorAppearance, d.WordWrap, d.Outline, d.NewNoteMode = g.normal.forSession(), g.wrap, g.outline, g.newMode
+		d.Backgrounds = g.backgrounds
+		if g.sticky != g.normal {
+			sticky := g.sticky.forSession()
+			d.StickyAppearance = &sticky
+		}
+		if wd := g.outlineWidth.Peek(); wd != outlineWidth {
+			d.OutlineWidth = wd
+		}
 	}
 	texts := map[string]backup{}
 	for _, w := range g.windows {
@@ -293,6 +296,7 @@ func (g *group) saveSession() {
 	if g.session == nil {
 		return
 	}
+	g.saveOptions()
 	d, texts := g.snapshot()
 	g.seq++
 	seq := g.seq
@@ -310,6 +314,7 @@ func (g *group) saveSessionNow() error {
 	if g.session == nil {
 		return errors.New("NotepadGo has no folder to keep its tabs in")
 	}
+	g.saveOptions()
 	d, texts := g.snapshot()
 	g.seq++
 	err := g.session.store(g.seq, d, texts)

@@ -1,9 +1,7 @@
 package app
 
 import (
-	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode"
 
@@ -30,39 +28,53 @@ func (w *workspace) palettes() {
 	})
 	openFiles := func() { files.Open.Set(true) }
 	openFonts := func() { fonts.Open.Set(true) }
-	ui.Shortcut(ui.Cmd, ui.KeyP, openFiles)
-	ui.Shortcut(ui.Cmd|ui.Alt, ui.KeyP, w.togglePaper)
-	// macOS keeps the native Window menu and its Cmd+M accelerator.
-	if runtime.GOOS != "darwin" {
-		ui.Shortcut(ui.Cmd, ui.KeyM, func() {
-			if w.win != nil {
-				w.win.Minimize()
-			}
-		})
-	}
-	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyP, func() {
+	openCommands := func() {
 		list = w.commands(openFiles, openFonts)
 		commands.Open.Set(true)
-	})
+	}
+	w.runAction = func(id string) bool {
+		switch id {
+		case "window.commandPalette":
+			openCommands()
+		case "window.quickOpen":
+			openFiles()
+		case "view.changeFont":
+			openFonts()
+		default:
+			if cmd, ok := editor.CommandNamed(strings.TrimPrefix(id, "editor.")); ok && strings.HasPrefix(id, "editor.") {
+				if n := w.active(); n != nil {
+					n.code.Run(cmd)
+					return true
+				}
+				return false
+			}
+			a := w.commands(openFiles, openFonts)
+			if i := a.index(id); i >= 0 {
+				a.run[i]()
+				return true
+			}
+			return false
+		}
+		return true
+	}
 	command.Palette(commands, func() []command.Item {
 		if commands.Query.Get() == "" {
 			return list.idle
 		}
 		return list.items
 	}, func(id string) {
-		i, err := strconv.Atoi(id)
-		if err == nil && i >= 0 && i < len(list.run) {
+		if i := list.index(id); i >= 0 {
 			g := w.group()
-			g.recentCommands.remember(list.items[i].Title)
+			for j, old := range g.recentCommands {
+				if old == list.items[i].Title {
+					g.recentCommands[j] = id
+				}
+			}
+			g.recentCommands.remember(id)
 			g.touch()
 			list.run[i]()
 		}
 	})
-	for _, c := range conversions {
-		if !c.key.IsZero() {
-			ui.Shortcut(c.key.Mods, c.key.Key, func() { w.convert(c) })
-		}
-	}
 }
 
 type actions struct {
@@ -71,8 +83,11 @@ type actions struct {
 	run   []func()
 }
 
-// Palette IDs are indexes into the actions available in this window.
-// Remember command names instead, never indexes or closures from old tabs.
+func (a actions) index(id string) int {
+	return slices.IndexFunc(a.items, func(c command.Item) bool { return c.ID == id })
+}
+
+// Existing sessions can contain titles. New entries use stable command IDs.
 type recentCommands [3]string
 
 func (r *recentCommands) remember(title string) {
@@ -97,7 +112,7 @@ func (r recentCommands) first(items []command.Item) []command.Item {
 			continue
 		}
 		for i := next; i < len(rows); i++ {
-			if rows[i].Title == title {
+			if rows[i].ID == title || rows[i].Title == title {
 				item := rows[i]
 				item.Detail = "Recent · " + item.Detail
 				copy(rows[next+1:i+1], rows[next:i])
@@ -110,18 +125,34 @@ func (r recentCommands) first(items []command.Item) []command.Item {
 	return rows
 }
 
-func (a *actions) add(title, detail, keywords string, key ui.KeyShortcut, run func()) {
+func (a *actions) add(id, title, detail, keywords string, key ui.KeyShortcut, run func()) {
+
 	a.items = append(a.items, command.Item{
-		ID: strconv.Itoa(len(a.items)), Title: title, Detail: detail, Keywords: keywords, Shortcut: key,
+		ID: id, Title: title, Detail: detail, Keywords: keywords, Shortcut: key,
 	})
 	a.run = append(a.run, run)
 }
 
 func (w *workspace) commands(openFiles, openFonts func()) actions {
+	a := w.collectCommands(openFiles, openFonts, ui.Current(), false)
+	if p := w.group().prefs; p != nil {
+		for i, it := range a.items {
+			id := it.ID
+			a.items[i].Shortcut = w.firstKey(id)
+			if keys := p.keys.active[id]; len(keys) > 0 && (!keys[0].second.IsZero() || keys[0].first.String() == "") {
+				a.items[i].Detail += " · " + keys[0].String()
+			}
+		}
+	}
+	a.idle = w.group().recentCommands.first(a.items)
+	return a
+}
+
+func (w *workspace) collectCommands(openFiles, openFonts func(), ctx *ui.Context, all bool) actions {
 	var a actions
-	a.add("Quick Open…", "Search files and tabs by name", "file switch goto open recent", ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyP}, openFiles)
-	a.add("Paper Mode", "Toggle notebook paper for this tab", "notebook handwriting giấy vở ô ly", ui.KeyShortcut{Mods: ui.Cmd | ui.Alt, Key: ui.KeyP}, w.togglePaper)
-	a.add("Paper Settings…", "Choose ruling, ink and handwriting", "paper mode notebook grid handwriting dòng kẻ ô ly màu mực", ui.KeyShortcut{}, func() {
+	a.add("window.quickOpen", "Quick Open…", "Search files and tabs by name", "file switch goto open recent", ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyP}, openFiles)
+	a.add("view.paper", "Paper Mode", "Toggle notebook paper for this tab", "notebook handwriting giấy vở ô ly", ui.KeyShortcut{Mods: ui.Cmd | ui.Alt, Key: ui.KeyP}, w.togglePaper)
+	a.add("view.paperSettings", "Paper Settings…", "Choose ruling, ink and handwriting", "paper mode notebook grid handwriting dòng kẻ ô ly màu mực", ui.KeyShortcut{}, func() {
 		if n := w.active(); n != nil {
 			n.setPaper(true, true)
 		}
@@ -134,49 +165,66 @@ func (w *workspace) commands(openFiles, openFonts func()) actions {
 	if n := w.active(); n != nil && n.paper {
 		mode = "Paper Mode"
 	}
-	a.add("Change Font…", mode+" font for "+scope, "font family typeface", ui.KeyShortcut{}, openFonts)
-	a.add("Reset Font", "Restore "+mode+" font for "+scope, "font family", ui.KeyShortcut{}, func() { w.setFont("") })
-	if menu != nil {
+	a.add("view.changeFont", "Change Font…", mode+" font for "+scope, "font family typeface", ui.KeyShortcut{}, openFonts)
+	a.add("view.resetFont", "Reset Font", "Restore "+mode+" font for "+scope, "font family", ui.KeyShortcut{}, func() { w.setFont("") })
+	a.add("preferences.settingsJSON", "Edit Settings JSON", "Preferences", "user defaults config", ui.KeyShortcut{}, func() {
+		if p := w.group().prefs; p != nil {
+			p.openJSON(0)
+		}
+	})
+	a.add("preferences.keysJSON", "Edit Keyboard Shortcuts JSON", "Preferences", "keybindings hotkeys user defaults", ui.KeyShortcut{}, func() {
+		if p := w.group().prefs; p != nil {
+			p.openJSON(1)
+		}
+	})
+	if all {
+		w.menuCommands(&a, appMenuItems("system"), "")
+	} else if menu != nil {
 		w.menuCommands(&a, menu.Items(), "")
 	}
 	if n := w.active(); n != nil {
 		if f := n.find.bar.Peek(); f != nil {
-			find := func(title string, run func()) {
-				a.add(title, "Find and Replace", "search", ui.KeyShortcut{}, func() {
+			find := func(id, title string, run func()) {
+				a.add(id, title, "Find and Replace", "search", ui.KeyShortcut{}, func() {
 					if n.find.bar.Peek() == f && w.active() == n {
 						run()
 					}
 				})
 			}
-			find("Close Find Panel", f.Close)
-			find("Toggle Regular Expression", func() { f.Regexp().Set(!f.Regexp().Peek()) })
-			find("Toggle Match Case", func() { f.CaseSensitive().Set(!f.CaseSensitive().Peek()) })
-			find("Toggle Whole Word", func() { f.WholeWord().Set(!f.WholeWord().Peek()) })
+			find("findPanel.close", "Close Find Panel", f.Close)
+			find("findPanel.regex", "Toggle Regular Expression", func() { f.Regexp().Set(!f.Regexp().Peek()) })
+			find("findPanel.case", "Toggle Match Case", func() { f.CaseSensitive().Set(!f.CaseSensitive().Peek()) })
+			find("findPanel.word", "Toggle Whole Word", func() { f.WholeWord().Set(!f.WholeWord().Peek()) })
+			find("findPanel.all", "Select All Find Results", func() { findAll(f) })
 			if f.Replacing().Peek() {
-				find("Replace All", f.ReplaceAll)
+				find("replacement.replaceAll", "Replace All", f.ReplaceAll)
 			}
 		}
-		for _, act := range w.tabActions(n, ui.Current()) {
-			if act.disabled || act.name == "" || act.name == "Close" || act.name == "Close All" {
+		for _, act := range w.tabActions(n, ctx) {
+			if (!all && act.disabled) || act.name == "" || act.name == "Close" || act.name == "Close All" {
 				continue
 			}
-			a.add(act.name, "Tab", "file tab", ui.KeyShortcut{}, func() {
+			a.add(tabIDs[act.name], act.name, "Tab", "file tab", ui.KeyShortcut{}, func() {
 				if w.active() == n {
 					act.run()
 				}
 			})
 		}
 	}
-	if w.sticky {
+	if all || w.sticky {
 		for _, color := range noteColors {
-			a.add("Note Color · "+color.label, "Sticky Note", "sticky", ui.KeyShortcut{}, func() { w.setColor(color.id) })
+			a.add("color."+color.id, "Note Color · "+color.label, "Sticky Note", "sticky", ui.KeyShortcut{}, func() { w.setColor(color.id) })
 		}
 	}
 	for _, t := range transformations {
 		aliases := strings.ReplaceAll(t.name, "→", "->") + " " + t.aliases
-		a.add(t.name, "Text · Selection or entire document", "convert text "+aliases, ui.KeyShortcut{}, func() {
+		a.add("text."+t.id, t.name, "Text · Selection or entire document", "convert text "+aliases, ui.KeyShortcut{}, func() {
 			if n := w.active(); n != nil {
-				n.transform(t.apply)
+				if n.code.TabSize > 0 && (t.id == "tabsToSpaces" || t.id == "spacesToTabs") {
+					n.transform(func(text string) string { return tabStopsAt(text, t.id == "spacesToTabs", n.code.TabSize) })
+				} else {
+					n.transform(t.apply)
+				}
 			}
 		})
 	}
@@ -186,17 +234,17 @@ func (w *workspace) commands(openFiles, openFonts func()) actions {
 			detail = "Decode · Save to another file"
 		}
 		aliases := strings.ReplaceAll(c.name, "→", "->") + " " + c.source + " " + c.target
-		a.add(c.name, detail, "convert code encoding "+aliases, c.key, func() { w.convert(c) })
+		a.add(c.commandID(), c.name, detail, "convert code encoding "+aliases, c.key, func() { w.convert(c) })
 	}
 	w.editorCommands(&a)
-	w.editCommands(&a, ui.Current())
-	if w.win != nil {
-		a.add("Minimize Window", "Window", "", ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyM}, w.win.Minimize)
-		a.add("Close Window", "Window", "", ui.KeyShortcut{}, w.win.Close)
-		a.add("Toggle Full Screen", "Window", "", ui.KeyShortcut{}, w.win.ToggleFullScreen)
-		a.add("Quit "+appName, "File", "exit", ui.KeyShortcut{}, mygo.App.Quit)
+	w.editCommands(&a, ctx)
+	if all || w.win != nil {
+		a.add("window.minimize", "Minimize Window", "Window", "", ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyM}, w.win.Minimize)
+		a.add("window.close", "Close Window", "Window", "", ui.KeyShortcut{}, w.win.Close)
+		a.add("window.fullScreen", "Toggle Full Screen", "Window", "", ui.KeyShortcut{}, w.win.ToggleFullScreen)
+		a.add("file.quit", "Quit "+appName, "File", "exit", ui.KeyShortcut{}, mygo.App.Quit)
 	}
-	a.idle = w.group().recentCommands.first(a.items)
+
 	return a
 }
 
@@ -211,7 +259,7 @@ func (w *workspace) menuCommands(a *actions, items []*mygo.MenuItem, path string
 			w.menuCommands(a, it.Submenu, strings.TrimSpace(path+" "+it.Label))
 			continue
 		}
-		if it.Click == nil {
+		if it.Click == nil || menuCommandID(it, path) == "" {
 			continue
 		}
 		key, _ := ui.ParseKeyShortcut(it.Accelerator)
@@ -223,7 +271,7 @@ func (w *workspace) menuCommands(a *actions, items []*mygo.MenuItem, path string
 		if slices.ContainsFunc(a.items, func(c command.Item) bool { return c.Title == title }) {
 			continue
 		}
-		a.add(title, path, path+" "+it.ID, key, func() {
+		a.add(menuCommandID(it, path), title, path, path+" "+it.ID, key, func() {
 			if it.IsEnabled() {
 				it.Click(it, w.win)
 			}
@@ -232,13 +280,13 @@ func (w *workspace) menuCommands(a *actions, items []*mygo.MenuItem, path string
 }
 
 func (w *workspace) editorCommands(a *actions) {
-	a.add("Single Selection", "Selection", "selection", ui.KeyShortcut{}, func() {
+	a.add("selection.single", "Single Selection", "Selection", "selection", ui.KeyShortcut{}, func() {
 		if n := w.active(); n != nil {
 			n.singleSelection()
 		}
 	})
-	chord := ui.ShortcutText(ui.Cmd, ui.KeyK) + ", " + ui.ShortcutText(ui.Cmd, ui.KeyD)
-	a.add("Quick Skip Next", "Selection · "+chord, "selection skip occurrence", ui.KeyShortcut{}, func() {
+
+	a.add("selection.skipNext", "Quick Skip Next", "Selection", "selection skip occurrence", ui.KeyShortcut{}, func() {
 		if n := w.active(); n != nil {
 			n.skipNext()
 		}
@@ -276,7 +324,7 @@ func (w *workspace) editorCommands(a *actions) {
 		if label, ok := selectionTitles[cmd]; ok {
 			title, group = label, "Selection"
 		}
-		a.add(title, group, group+" "+name.String()+" "+sublimeKeywords[cmd], keys[cmd], func() {
+		a.add("editor."+cmd.String(), title, group, group+" "+name.String()+" "+sublimeKeywords[cmd], keys[cmd], func() {
 			if n := w.active(); n != nil {
 				n.code.Run(cmd)
 			}
