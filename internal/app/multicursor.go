@@ -91,6 +91,29 @@ func (n *note) singleSelection() {
 	n.code.SetSelections(n.code.Selection())
 }
 
+// sublimeKeywords find the editor's commands in the palette by the names
+// of Sublime Text's menus too.
+var sublimeKeywords = map[editor.Command]string{
+	editor.ReverseLines:             "permute lines reverse",
+	editor.UniqueLines:              "permute lines unique dedupe duplicate",
+	editor.SortLines:                "case sensitive",
+	editor.SortLinesCaseInsensitive: "case insensitive",
+	editor.Uppercase:                "convert case upper",
+	editor.Lowercase:                "convert case lower",
+	editor.TitleCase:                "convert case title",
+	editor.Indent:                   "line indent",
+	editor.Outdent:                  "line unindent",
+	editor.Transpose:                "text transpose swap characters",
+	editor.MoveToBracket:            "goto jump to matching bracket",
+	editor.SelectToBracket:          "expand selection to brackets",
+	editor.SelectLarger:             "expand selection to scope",
+	editor.MoveLinesUp:              "swap line up",
+	editor.MoveLinesDown:            "swap line down",
+	editor.DuplicateLinesDown:       "duplicate line",
+	editor.DeleteToLineEnd:          "delete to end",
+	editor.DeleteToLineStart:        "delete to beginning",
+}
+
 // Use the familiar selection names in the palette, with shortcuts from
 // the editor's actual bindings.
 var selectionTitles = map[editor.Command]string{

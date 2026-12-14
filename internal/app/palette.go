@@ -275,7 +275,7 @@ func (w *workspace) editorCommands(a *actions) {
 		if label, ok := selectionTitles[cmd]; ok {
 			title, group = label, "Selection"
 		}
-		a.add(title, group, group+" "+name.String(), keys[cmd], func() {
+		a.add(title, group, group+" "+name.String()+" "+sublimeKeywords[cmd], keys[cmd], func() {
 			if n := w.active(); n != nil {
 				n.code.Run(cmd)
 			}
