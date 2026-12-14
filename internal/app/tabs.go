@@ -902,7 +902,7 @@ func (w *workspace) syncWindow(n windowTitle) {
 	}
 	title := n.name
 	if runtime.GOOS != "darwin" {
-		title += " - " + appName
+		title += " - " + titleName()
 	}
 	if title != w.title {
 		w.title = title

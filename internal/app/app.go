@@ -191,6 +191,10 @@ func start() {
 	}
 	g.focus(t)
 	mygo.App.OnSecondInstance(func(args []string, wd string) {
+		if testBuild && slices.Contains(args, quitFlag) {
+			mygo.App.Quit()
+			return
+		}
 		t := g.target()
 		if paths := fileArgs(args, wd); len(paths) > 0 {
 			t = g.openFiles(paths)
@@ -211,7 +215,7 @@ func start() {
 // given, else where the session had it, else, for the first window, where
 // it was last.
 func showWindow(w *workspace, pos *mygo.Point, width, height int) {
-	opts := mygo.WindowOptions{Title: appName, Width: 900, Height: 640, Content: ui.View(w.view)}
+	opts := mygo.WindowOptions{Title: titleName(), Width: 900, Height: 640, Content: ui.View(w.view)}
 	switch {
 	case pos != nil:
 		opts.Position = pos
@@ -260,12 +264,20 @@ func showWindow(w *workspace, pos *mygo.Point, width, height int) {
 func Run() {
 	registerPaperFonts()
 	// A test build has settings, a session and a single instance of its
-	// own: PathUserData and the lock follow the app's name.
+	// own, or NotepadGo's when chosen (profile.go): PathUserData and the
+	// lock follow the app's name.
 	if testBuild {
-		mygo.App.SetName(appName)
+		stableProfile = markedStableProfile()
+		mygo.App.SetName(profileName())
 	}
 	// Files opened while NotepadGo runs open in its tabs.
 	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
+	// A test build started with --quit only asks the running one to quit
+	// (scripts/build-test.ps1, before it builds): with none running, it
+	// has nothing to do.
+	if testBuild && slices.Contains(os.Args[1:], quitFlag) {
 		return
 	}
 	// Checks for updates in the background a few seconds after launch and

@@ -31,13 +31,16 @@ func showAbout(win *mygo.Window) {
 
 // helpMenu is Help > About and Check for Updates. The update window is the
 // one of the updater plugin: it asks before it downloads, and offers a
-// restart once the update is installed. A test build never updates.
+// restart once the update is installed. A test build never updates; it
+// offers to switch its profile instead (profile.go).
 func helpMenu() *mygo.MenuItem {
 	items := []*mygo.MenuItem{
 		{Label: "About " + appName, Click: func(_ *mygo.MenuItem, win *mygo.Window) { showAbout(win) }},
 	}
 	if !testBuild {
 		items = append(items, updater.MenuItem())
+	} else {
+		items = append(items, &mygo.MenuItem{Label: profileLabel(), Click: func(_ *mygo.MenuItem, win *mygo.Window) { go switchProfile(win) }})
 	}
 	return &mygo.MenuItem{Label: "Help", Submenu: items}
 }

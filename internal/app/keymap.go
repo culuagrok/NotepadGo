@@ -96,7 +96,7 @@ var menuIDs = map[string]string{
 	"Preferences…": "preferences.settings", "Keyboard Shortcuts…": "preferences.keys",
 	"Find…": "find.open", "Find Next": "find.next", "Find Previous": "find.previous", "Find All": "find.all", "Replace…": "find.replace", "Replace Next": "find.replaceNext", "Use Selection for Find": "find.selection", "Find in Selection": "find.inSelection", "Go to Line…": "find.goToLine",
 	"Toggle Light/Dark": "view.toggleTheme", "Zoom In": "view.zoomIn", "Zoom Out": "view.zoomOut", "Restore Default Zoom": "view.resetZoom", "Next Tab": "tab.next", "Previous Tab": "tab.previous",
-	"About " + appName: "help.about",
+	"About " + appName: "help.about", useStableProfileLabel: "help.profile", useTestProfileLabel: "help.profile",
 }
 
 func menuCommandID(it *mygo.MenuItem, path string) string {
@@ -117,7 +117,7 @@ func menuCommandID(it *mygo.MenuItem, path string) string {
 	if it.ID != "" {
 		return "view." + it.ID
 	}
-	if path == "Help" && it.Label != "About "+appName {
+	if path == "Help" && menuIDs[it.Label] == "" {
 		return "help.updates"
 	}
 	return menuIDs[it.Label]
@@ -205,6 +205,8 @@ func newKeymap() *keymap {
 	add("help.about", "About "+appName, "version")
 	if !testBuild {
 		add("help.updates", "Check for Updates…", "version")
+	} else {
+		add("help.profile", profileLabel(), "profile settings session")
 	}
 	for _, b := range append(editor.DefaultBindings(), selectionBindings...) {
 		id := "editor." + b.Command.String()
