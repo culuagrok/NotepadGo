@@ -47,6 +47,18 @@ Use **+ Add** to create a row. Right-click a service or open **…** beside it t
 
 **Payments and cancellations happen at the provider.** Auto-renew records the setting you chose there. The tracker never assumes a payment succeeded. Confirm it with **Mark as paid**.
 
+## Spending and forecasts
+
+Click the **chart icon** beside the bell to review one tracker. To combine all trackers in open Markdown files and untitled notes, run **Subscription Insights** from the command palette. This includes background tabs and sticky notes. Each row counts once, so a copied tracker counts twice. Close and reopen the panel to refresh the snapshot.
+
+Pick a currency to see its figures. The app keeps currencies separate, with no exchange-rate conversion. Both views use active subscriptions on paid cycles and skip invalid rows, free plans, trials, paused and cancelled services.
+
+- **Costs** shows the monthly average, yearly estimate and the monthly share set to auto-renew. Services with the same name and currency appear together, ranked by average monthly cost. Percentages use the unrounded costs.
+- **Forecast** shows scheduled payments for the next 30 days, including today. Select a bar to see that month's expected total and individual renewal dates. The chart starts with the rest of this month and continues for 11 more calendar months. Each active plan repeats on its billing cycle, even if you pay manually.
+- **Overdue** counts one payment per row whose listed date has passed. Future projections continue on the original schedule. Confirm actual payments with **Mark as paid**.
+
+For example, a 120 USD annual plan averages 10 USD per month in **Costs**. **Forecast** places the full 120 USD in the renewal month. These estimates do not record payment history or change the Markdown.
+
 ## Desktop reminders
 
 Reminders start **off**. Click the bell beside **+ Add** or open **Preferences → General → Subscription reminders**. Choose **1 day**, **3 days** or **7 days** before the date. This single choice applies to all open trackers, including background tabs and sticky notes.

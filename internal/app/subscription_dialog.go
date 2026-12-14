@@ -17,6 +17,7 @@ var (
 // subscriptionDialog manages a compact modal dialog for adding or editing a
 // subscription item in both regular editors and 340x340 sticky notes.
 type subscriptionDialog struct {
+	insights  *ui.Signal[*insightsSource]
 	open      *ui.Signal[bool]
 	editing   *ui.Signal[bool]
 	name      *ui.Signal[string]

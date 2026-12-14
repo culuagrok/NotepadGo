@@ -251,6 +251,8 @@ func (w *workspace) collectCommands(openFiles, openFonts func(), ctx *ui.Context
 				}
 			})
 	}
+	a.add("window.subscriptionInsights", "Subscription Insights", "Subscriptions · Costs and forecasts across all open trackers",
+		"spending analytics billing forecast renewals monthly yearly", ui.KeyShortcut{}, w.openSubscriptionInsights)
 	a.add(hideToTrayCommandID, hideToTrayCommandTitle,
 		"Subscriptions · Keep reminders running in the system tray",
 		"subscriptions reminders tray background hide minimize", ui.KeyShortcut{}, func() {

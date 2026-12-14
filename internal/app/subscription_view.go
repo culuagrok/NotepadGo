@@ -27,13 +27,14 @@ const (
 	subColActions   float32 = 24
 )
 
-var subscriptionIcons = sync.OnceValue(func() (ic struct{ more, bell, bellOff *ui.SVG }) {
+var subscriptionIcons = sync.OnceValue(func() (ic struct{ more, bell, bellOff, chart *ui.SVG }) {
 	svg := func(body string) *ui.SVG {
 		return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">` + body + `</svg>`))
 	}
 	ic.more = svg(`<circle cx="3.5" cy="8" r="1.25" fill="#000"/><circle cx="8" cy="8" r="1.25" fill="#000"/><circle cx="12.5" cy="8" r="1.25" fill="#000"/>`)
 	ic.bell = svg(`<path d="M8 2.2a3.6 3.6 0 0 0-3.6 3.6v2.1c0 .7-.25 1.35-.7 1.85l-.7.8h10l-.7-.8a2.7 2.7 0 0 1-.7-1.85V5.8A3.6 3.6 0 0 0 8 2.2Z" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/><path d="M6.4 12.2a1.7 1.7 0 0 0 3.2 0" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"/>`)
 	ic.bellOff = svg(`<path d="M4.6 5.8v2.1c0 .7-.25 1.35-.7 1.85l-.7.8h7.2M11.6 8.3V5.8A3.6 3.6 0 0 0 6.5 2.5" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.4 12.2a1.7 1.7 0 0 0 3.2 0M2.5 2.5l11 11" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"/>`)
+	ic.chart = svg(`<rect x="2.5" y="9" width="2.6" height="4.5" rx="0.6" fill="#000"/><rect x="6.7" y="5.5" width="2.6" height="8" rx="0.6" fill="#000"/><rect x="10.9" y="2.5" width="2.6" height="11" rx="0.6" fill="#000"/>`)
 	return ic
 })
 
@@ -266,6 +267,9 @@ func subscriptionHeight(rep subscription.Report, size, width float32) float32 {
 	scale := size / 13
 	compact := width > 0 && width < subscriptionCompactWidth
 	h := float32(44)
+	if compact {
+		h = 52
+	}
 	if len(rep.Totals) > 0 {
 		rows := len(rep.Totals)
 		if !compact {
@@ -318,8 +322,8 @@ func subscriptionView(rep subscription.Report, size, width float32, onAction fun
 		s.Overflow(s.Clip),
 	).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(8, 10), s.Gap(6)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6)).Children(func() {
+				titleAndCount := func() {
 					ui.Text("Subscriptions").Style(
 						s.FontSize(titleSize), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text), s.NoShrink(true),
 					)
@@ -327,9 +331,25 @@ func subscriptionView(rep subscription.Report, size, width float32, onAction fun
 						s.FontSize(smallSize), s.TextColor(s.Palette.TextMuted),
 						s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0),
 					)
-				})
+				}
+				if compact {
+					ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(titleAndCount)
+				} else {
+					ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Grow(1), s.MinWidth(0)).Children(titleAndCount)
+				}
 				if onAction != nil {
 					ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
+						ui.ButtonBase().KeepFocus().Label("Subscription insights").Tooltip("Subscription insights").
+							Style(
+								s.Width(26), s.Height(24), s.Radius(5), s.Align(s.Center), s.Justify(s.Center),
+								s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+								s.Cursor(s.CursorPointer), s.NoShrink(true),
+								s.Hover(s.Background(s.Palette.SurfaceHover)),
+							).
+							OnClick(func() { onAction("insights", subscription.Item{}) }).
+							Children(func() {
+								ui.Icon(subscriptionIcons().chart).Style(s.Width(13), s.Height(13), s.TextColor(s.Palette.TextMuted))
+							})
 						lead := rem.reminderLead()
 						bellIcon := subscriptionIcons().bellOff
 						bellColor := s.Palette.TextMuted

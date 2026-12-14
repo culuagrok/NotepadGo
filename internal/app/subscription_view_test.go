@@ -170,15 +170,21 @@ func TestSubscriptionInteractiveMenusAndNoBubbling(t *testing.T) {
 		t.Errorf("inactive rows rendered countdown pills: %q", joined)
 	}
 
-	// Add button invokes "add" with zero item and does not bubble to background.
+	// Add and insights buttons invoke their actions with zero item and do not bubble.
+	if err := tt.Click("Subscription insights"); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 || calls[0].action != "insights" || calls[0].item != (subscription.Item{}) {
+		t.Fatalf("after insights click: calls = %+v", calls)
+	}
 	if err := tt.Click("Add subscription"); err != nil {
 		t.Fatal(err)
 	}
-	if len(calls) != 1 || calls[0].action != "add" || calls[0].item != (subscription.Item{}) {
+	if len(calls) != 2 || calls[1].action != "add" || calls[1].item != (subscription.Item{}) {
 		t.Fatalf("after Add click: calls = %+v", calls)
 	}
 	if bgClicks != 0 {
-		t.Fatalf("Add click bubbled to background: bgClicks=%d", bgClicks)
+		t.Fatalf("header button clicks bubbled to background: bgClicks=%d", bgClicks)
 	}
 
 	wantMenus := []struct {
@@ -373,13 +379,18 @@ func TestSubscriptionLayoutAt520AndSticky340(t *testing.T) {
 			t.Errorf("sticky view missing %q in %q", want, joined)
 		}
 	}
-	for _, label := range []string{"Subscriptions", "Subscription reminders", "Add subscription", "Actions for Hosting", "Auto"} {
+	for _, label := range []string{"Subscriptions", "1 active · 1 trial", "Subscription insights", "Subscription reminders", "Add subscription", "Actions for Hosting", "Auto"} {
 		if r, ok := tt.Find(label); !ok || r.X+r.W > 340 {
 			t.Errorf("sticky %q overflowed 340px: rect=%+v ok=%v", label, r, ok)
 		}
 	}
+	rCount, okCount := tt.Find("1 active · 1 trial")
+	rInsights, okIns := tt.Find("Subscription insights")
+	if !okCount || !okIns || rCount.X+rCount.W > rInsights.X {
+		t.Errorf("sticky count overlapped insights button: count=%+v insights=%+v", rCount, rInsights)
+	}
 
-	// Width 520 (minimum dashboard width): aligned columns, Auto badge, bell and row button fit cleanly.
+	// Width 520 (minimum dashboard width): aligned columns, Auto badge, chart, bell and row button fit cleanly.
 	rem := subscriptionReminders{lead: func() int { return 3 }}
 	tt520 := ui.NewTester(func() {
 		ui.Box().Style(s.Width(520)).Children(func() {
@@ -389,7 +400,7 @@ func TestSubscriptionLayoutAt520AndSticky340(t *testing.T) {
 	defer tt520.Close()
 	tt520.Frame()
 
-	for _, label := range []string{"Name", "Cost", "Next", "Countdown", "Status", "Subscription reminders", "Add subscription", "Actions for Hosting", "Auto"} {
+	for _, label := range []string{"Name", "Cost", "Next", "Countdown", "Status", "Subscription insights", "Subscription reminders", "Add subscription", "Actions for Hosting", "Auto"} {
 		if r, ok := tt520.Find(label); !ok || r.X+r.W > 520 {
 			t.Errorf("520px dashboard %q overflowed: rect=%+v ok=%v", label, r, ok)
 		}

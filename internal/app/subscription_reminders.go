@@ -4,11 +4,9 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown/parser"
 
 	"notepad/internal/subscription"
 )
@@ -68,24 +66,10 @@ func (n *note) reminderSource() string {
 // Share the preview's marker and GFM rules. Duplicate names on the same date
 // get their own ordinal, independent of sorting or unrelated inserted lines.
 func reminderRows(source, text string, now time.Time) []reminderRow {
-	if !strings.Contains(text, subscriptionMarker) {
-		return nil
-	}
-	d := parser.New(markdownSyntax)
-	d.Set(text)
 	var rows []reminderRow
 	counts := map[[2]string]int{}
-	for i := range d.Children(0) {
-		bl := d.Block(i)
-		if bl.Kind != parser.HTMLBlock {
-			continue
-		}
-		table := subscriptionTable(d, bl)
-		if table == nil {
-			continue
-		}
-		start := strings.LastIndexByte(text[:table.Start], '\n') + 1
-		for _, it := range subscription.FromTable(d, bl.Next, now).Items {
+	for start, report := range trackerReports(text, now) {
+		for _, it := range report.Items {
 			pair := [2]string{it.Name, it.Next}
 			counts[pair]++
 			sum := sha256.Sum256([]byte(fmt.Sprintf("%q/%q/%q/%d", source, it.Name, it.Next, counts[pair])))

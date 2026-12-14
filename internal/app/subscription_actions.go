@@ -15,6 +15,7 @@ import (
 func (n *note) mountSubscriptionDialog() {
 	n.subDialog = new(subscriptionDialog)
 	n.subDialog.mount()
+	n.subDialog.mountInsights()
 	ui.OnCleanup(func() { n.subDialog = nil })
 }
 
@@ -26,6 +27,10 @@ func (n *note) subscriptionAction(start, end int, version uint64, action string,
 	}
 	if stale() {
 		c.Toast("The note changed. Reopen the tracker.")
+		return
+	}
+	if action == "insights" {
+		dialog.insights.Set(&insightsSource{table: n.code.Buffer.String()[start:end]})
 		return
 	}
 	if n.reminderAction(start, action, it) {
