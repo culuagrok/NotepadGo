@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Track subscriptions in Markdown files and sticky notes. Open the command palette (Ctrl+Shift+P) and choose Insert Subscription Tracker to start with a sample table.
+- Add or edit services in the preview, pause a plan, record a cancellation or mark a payment to advance its next date. Changes stay in the Markdown table and support undo and redo. Payments and cancellations still happen with the provider.
+- Use the bell to turn on desktop reminders for renewals and trial endings in open notes. Choose 1, 3 or 7 days ahead, snooze an alert or hide the app to the system tray to keep reminders running. Reminders start off.
+- Click the chart to see monthly and yearly costs by currency and a 12-month forecast. Select a month to see individual renewal dates, or run Subscription Insights to combine all open trackers.
+
 ## 1.1.0
 
 - Open File > Preferences (Ctrl+,) to search settings for editing, fonts, themes, Paper Mode, sticky notes and backgrounds. Choose Edit JSON to see your overrides beside read-only defaults. Valid changes apply across open windows.
