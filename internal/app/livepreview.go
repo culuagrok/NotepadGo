@@ -3,12 +3,15 @@ package app
 import (
 	"slices"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
+
+	"notepad/internal/subscription"
 )
 
 // The live preview (View > Markdown Preview, Ctrl+Shift+V) shows Markdown
@@ -212,6 +215,7 @@ func (n *note) liveMarks(size, width float32) liveMarks {
 		rowHeights[line] = max(rowHeights[line], need)
 	}
 	skip := -1 // blocks before it are drawn in place, as a table's cells
+	var subNow time.Time
 	for i := 1; i < d.Len(); i++ {
 		bl := d.Block(i)
 		if i < skip {
@@ -269,6 +273,21 @@ func (n *note) liveMarks(size, width float32) liveMarks {
 			inPlace(first, last, 12, "Horizontal rule", func() {
 				ui.Box().Style(s.Width(s.Fill), s.Padding(5, 0)).Children(func() { ui.Box().Style(ruleLine) })
 			})
+		case parser.HTMLBlock:
+			if next := subscriptionTable(d, bl); next != nil {
+				skip = next.Next
+				tableLast := lastLine(next)
+				if !touched(first, tableLast) {
+					if subNow.IsZero() {
+						subNow = ui.Current().Now().Local()
+						watchSubscriptionDay(subNow, n.touchView)
+					}
+					rep := subscription.FromTable(d, bl.Next, subNow)
+					inPlace(first, tableLast, subscriptionHeight(rep, size, width), "Subscriptions", func() {
+						subscriptionView(rep, size, width)
+					})
+				}
+			}
 		case parser.Table:
 			skip = bl.Next
 			text := src[bl.Start:bl.End]
@@ -470,6 +489,28 @@ func isSetextLine(line string) bool {
 func isFence(line string) bool {
 	t := strings.TrimLeft(line, " ")
 	return strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~")
+}
+
+// subscriptionMarker is the standalone HTML comment that marks the
+// Markdown table following it as a subscription tracker.
+const subscriptionMarker = "<!-- subscriptions -->"
+
+// subscriptionTable returns the top-level Markdown table following a
+// standalone subscription marker HTML block bl after optional blank
+// lines, or nil.
+func subscriptionTable(d *parser.Document, bl *parser.Block) *parser.Block {
+	if bl.Parent != 0 || bl.Next >= d.Len() {
+		return nil
+	}
+	src := d.Source()
+	if strings.TrimSpace(src[bl.Start:bl.End]) != subscriptionMarker {
+		return nil
+	}
+	next := d.Block(bl.Next)
+	if next.Kind != parser.Table || next.Parent != 0 || strings.TrimSpace(src[bl.End:next.Start]) != "" {
+		return nil
+	}
+	return next
 }
 
 // taskBox draws a check box in place of a task's "- [ ]", which a click

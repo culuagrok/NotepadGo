@@ -3,6 +3,7 @@ package app
 import (
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/egoist/mygo"
@@ -238,6 +239,18 @@ func (w *workspace) collectCommands(openFiles, openFonts func(), ctx *ui.Context
 	}
 	w.editorCommands(&a)
 	w.editCommands(&a, ctx)
+	if all || w.active().canInsertSubscriptionTracker() {
+		a.add("edit.insertSubscriptionTracker", "Insert Subscription Tracker", "Markdown · Insert a sample subscription table",
+			"markdown table subscriptions billing recurring tracker template", ui.KeyShortcut{}, func() {
+				if n := w.active(); n.canInsertSubscriptionTracker() {
+					now := time.Now()
+					if ctx != nil {
+						now = ctx.Now().Local()
+					}
+					n.insertSubscriptionTracker(now)
+				}
+			})
+	}
 	if all || w.win != nil {
 		a.add("window.minimize", "Minimize Window", "Window", "", ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyM}, w.win.Minimize)
 		a.add("window.close", "Close Window", "Window", "", ui.KeyShortcut{}, w.win.Close)
