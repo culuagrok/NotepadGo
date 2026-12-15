@@ -227,7 +227,7 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 	}
 	skip := -1 // blocks before it are drawn in place, as a table's cells
 	version := b.Version()
-	var subNow time.Time
+	var subNow, peakNow time.Time
 	for i := 1; i < d.Len(); i++ {
 		bl := d.Block(i)
 		if i < skip {
@@ -320,6 +320,20 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 		case parser.CodeBlock:
 			if !bl.Fenced {
 				continue
+			}
+			if strings.EqualFold(bl.Language(), "peak-hours") && !bl.Open && !touched(first, last) {
+				if schedule, ok := parsePeakHours(d.Lines(i)); ok {
+					// All schedules in this preview share a single minute timer.
+					if peakNow.IsZero() {
+						peakNow = ui.Current().Now().UTC()
+						delay := peakNow.Truncate(time.Minute).Add(time.Minute).Sub(peakNow)
+						ui.OnCleanup(ui.Current().After(delay, n.touchView))
+					}
+					inPlace(first, last, 11*size, "Peak hours", func() {
+						peakHoursCard(schedule, peakNow, size)
+					})
+					continue
+				}
 			}
 			if strings.EqualFold(bl.Language(), "mermaid") && !bl.Open {
 				if !touched(first, last) {

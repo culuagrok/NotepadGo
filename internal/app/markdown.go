@@ -19,6 +19,48 @@ func isMarkdown(path string) bool {
 	return false
 }
 
+func (n *note) canInsertMarkdownBlock() bool {
+	return n != nil && !n.paper && (n.path == "" || isMarkdown(n.path))
+}
+
+// Insert a standalone preview block in one undoable edit, leaving the
+// caret after it so that it renders immediately.
+func (n *note) insertMarkdownBlock(block string) {
+	if !n.canInsertMarkdownBlock() {
+		return
+	}
+	text := n.code.Buffer.String()
+	s := n.code.Selection()
+	lo, hi := s.Start(), s.End()
+	before, after := text[:lo], text[hi:]
+
+	// Prepend a blank line at offset 0 so the block starts on line 1; on
+	// session restore the caret resets to line 0, which would otherwise
+	// sit on the block and hide the preview.
+	prefix := "\n\n"
+	switch {
+	case before == "\n", strings.HasSuffix(before, "\n\n"):
+		prefix = ""
+	case before == "", strings.HasSuffix(before, "\n"):
+		prefix = "\n"
+	}
+
+	suffix := "\n\n"
+	switch {
+	case strings.HasPrefix(after, "\n\n"):
+		suffix = ""
+	case strings.HasPrefix(after, "\n"):
+		suffix = "\n"
+	}
+
+	caret := lo + len(prefix) + len(block) + 2
+	n.apply([]editor.Edit{{Start: lo, End: hi, Text: prefix + block + suffix}}, []editor.Selection{{Anchor: caret, Head: caret}})
+	if !n.preview {
+		n.togglePreview()
+		n.syncPath()
+	}
+}
+
 // languageFor returns the language that highlights a file, by its name,
 // or nil for plain text: an unsaved document, a .txt or a .log.
 func languageFor(path string) *editor.Language {

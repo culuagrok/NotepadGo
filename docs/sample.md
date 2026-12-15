@@ -187,6 +187,14 @@ console.log("tildes");
     Indented code: four spaces.
     It stays as typed.
 
+## Peak and off-peak hours
+
+```peak-hours
+Mon-Fri UTC: 01:00-04:00, 06:00-10:00
+Off-peak: 50%
+Holidays: CN
+```
+
 ## Mermaid diagrams
 
 ### Flowchart
