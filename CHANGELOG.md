@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.0
+
+- Keep your unsaved edits when another program or person changes the same file. NotepadGo checks open files every 2 seconds and merges their changes into yours when they touch other lines, as one step you can undo. When both changed the same lines, a banner offers Merge, which marks each clashing part with `<<<<<<< yours`, `=======` and `>>>>>>> on disk` for you to settle, Keep Mine, Save As… or Revert. Saving merges first and only asks when parts clash.
+
 ## 1.5.0
 
 - Add a time to any tracker date, such as 2026-12-18 11:00: a task's due date, an account's last access or a subscription's next renewal. The badge then counts down in days and hours, such as 2d 20h left, and the reminder on the day comes at that time. Mark as paid and Mark accessed today keep the time.
