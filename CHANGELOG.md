@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+
+- Track accounts that a service closes after days without a sign-in. Run Insert Account Tracker from the command palette (Ctrl+Shift+P), list each site, login, last access and the days allowed, and the preview shows when each account expires and how many days are left. Badges turn amber 7 days ahead and red once expired. Choose Mark accessed today after signing in, or open the site, copy the login, edit or delete a row.
+- Show peak and off-peak hours in a Markdown note or sticky note with Insert Peak Hours: the current rate, when it changes and a bar for today, in your local time. Write the schedule in UTC or a fixed offset such as UTC+8, add an optional title such as DeepSeek API, and click the arrow to see the full schedule.
+- Hide the totals under a subscription tracker's title with the new arrow to keep only the list. Each tab remembers this and the peak hours choice across restarts.
+
 ## 1.2.0
 
 - Track subscriptions in Markdown files and sticky notes. Open the command palette (Ctrl+Shift+P) and choose Insert Subscription Tracker to start with a sample table.
