@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0
+
+- Keep a to-do list in a Markdown note or sticky note with Insert Task Tracker. Give each task an optional due date and time and a repeat such as weekly or every 3 months, and the card shows what is overdue, what is due today and the time left for each task. Click the circle to check a task off: one-time tasks move under Completed, repeating tasks move to their next date.
+- Get desktop reminders for account trackers, the chosen 1, 3 or 7 days before an account expires and on the day, and for tasks when they are due. Use the bell on any tracker; one setting, now called Reminders in Preferences, covers subscriptions, accounts and tasks.
+
 ## 1.3.0
 
 - Track accounts that a service closes after days without a sign-in. Run Insert Account Tracker from the command palette (Ctrl+Shift+P), list each site, login, last access and the days allowed, and the preview shows when each account expires and how many days are left. Badges turn amber 7 days ahead and red once expired. Choose Mark accessed today after signing in, or open the site, copy the login, edit or delete a row.
