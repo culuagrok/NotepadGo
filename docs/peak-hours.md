@@ -12,7 +12,7 @@ The peak rate applies from 01:00 to 04:00 and from 06:00 to 10:00 UTC, Monday th
 
 The card is compact, so it fits a sticky note. The badge shows the current rate as a percentage of the peak rate, followed by when it ends in your local time and a countdown, such as "until 08:00 · 16m". The bar covers today in your local time. Amber marks peak hours, green marks off-peak hours and the vertical line marks the current time. The preview updates every minute without editing the note.
 
-Click the arrow at the right of the card to show or hide the schedule: hour marks under the bar, the peak hours in your local time, the hours as written when the schedule uses another zone, and the off-peak terms. For example, a computer set to UTC+7 shows the sample schedule as 08:00–11:00 and 13:00–17:00. The choice applies to every schedule in the note until you close the app.
+Click the arrow at the right of the card to show or hide the schedule: hour marks under the bar, the peak hours in your local time, the hours as written when the schedule uses another zone, and the off-peak terms. For example, a computer set to UTC+7 shows the sample schedule as 08:00–11:00 and 13:00–17:00. The choice applies to every schedule in the note, and each tab remembers it across restarts.
 
 ## Edit a schedule
 

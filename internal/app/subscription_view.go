@@ -260,7 +260,7 @@ func buildSubscriptionRowMenu(m *ui.Menu, it subscription.Item, onAction func(st
 
 // subscriptionHeight estimates the rendered height of a subscription
 // block before its first layout pass.
-func subscriptionHeight(rep subscription.Report, size, width float32) float32 {
+func subscriptionHeight(rep subscription.Report, size, width float32, hidden bool) float32 {
 	if size <= 0 {
 		size = 13
 	}
@@ -270,14 +270,16 @@ func subscriptionHeight(rep subscription.Report, size, width float32) float32 {
 	if compact {
 		h = 52
 	}
-	if len(rep.Totals) > 0 {
+	if hidden {
+		h = 40
+	} else if len(rep.Totals) > 0 {
 		rows := len(rep.Totals)
 		if !compact {
 			rows = (rows + 1) / 2
 		}
 		h += float32(rows) * 30
 	}
-	if sum := summarizeSubscriptions(rep.Items); sum.nextItem != nil {
+	if sum := summarizeSubscriptions(rep.Items); sum.nextItem != nil && !hidden {
 		h += 22
 	}
 	if len(rep.Errors) > 0 {
@@ -303,6 +305,17 @@ func subscriptionHeight(rep subscription.Report, size, width float32) float32 {
 // Background clicks bubble to the wrapping box to edit Markdown; action
 // buttons and row menus handle their own input without bubbling.
 func subscriptionView(rep subscription.Report, size, width float32, onAction func(string, subscription.Item), rem subscriptionReminders, hover *subscriptionHover) {
+	subscriptionViewWith(rep, size, width, onAction, rem, hover, subscriptionFold{})
+}
+
+// subscriptionFold hides the summary under the title (the count, totals and
+// next renewal) when hidden; toggle, when set, adds an arrow that flips it.
+type subscriptionFold struct {
+	hidden bool
+	toggle func()
+}
+
+func subscriptionViewWith(rep subscription.Report, size, width float32, onAction func(string, subscription.Item), rem subscriptionReminders, hover *subscriptionHover, fold subscriptionFold) {
 	if size <= 0 {
 		size = 13
 	}
@@ -327,10 +340,12 @@ func subscriptionView(rep subscription.Report, size, width float32, onAction fun
 					ui.Text("Subscriptions").Style(
 						s.FontSize(titleSize), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text), s.NoShrink(true),
 					)
-					ui.Text(subscriptionCountLabel(sum)).Style(
-						s.FontSize(smallSize), s.TextColor(s.Palette.TextMuted),
-						s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0),
-					)
+					if !fold.hidden {
+						ui.Text(subscriptionCountLabel(sum)).Style(
+							s.FontSize(smallSize), s.TextColor(s.Palette.TextMuted),
+							s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0),
+						)
+					}
 				}
 				if compact {
 					ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(titleAndCount)
@@ -339,6 +354,19 @@ func subscriptionView(rep subscription.Report, size, width float32, onAction fun
 				}
 				if onAction != nil {
 					ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
+						if fold.toggle != nil {
+							label, icon := "Hide summary", peakIcons().less
+							if fold.hidden {
+								label, icon = "Show summary", peakIcons().more
+							}
+							ui.ButtonBase().KeepFocus().Label(label).Tooltip(label).
+								Style(s.Width(22), s.Height(24), s.Radius(5), s.Align(s.Center), s.Justify(s.Center),
+									s.Cursor(s.CursorPointer), s.NoShrink(true), s.Hover(s.Background(s.Palette.SurfaceHover))).
+								OnClick(fold.toggle).
+								Children(func() {
+									ui.Icon(icon).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted))
+								})
+						}
 						ui.ButtonBase().KeepFocus().Label("Subscription insights").Tooltip("Subscription insights").
 							Style(
 								s.Width(26), s.Height(24), s.Radius(5), s.Align(s.Center), s.Justify(s.Center),
@@ -389,7 +417,7 @@ func subscriptionView(rep subscription.Report, size, width float32, onAction fun
 				}
 			})
 
-			if len(rep.Totals) > 0 {
+			if len(rep.Totals) > 0 && !fold.hidden {
 				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Children(func() {
 					for _, tot := range rep.Totals {
 						subscriptionTotalChip(tot, rowSize, smallSize, badgeSize)
@@ -397,7 +425,7 @@ func subscriptionView(rep subscription.Report, size, width float32, onAction fun
 				})
 			}
 
-			if upText, upCol := subscriptionUpcoming(sum); upText != "" {
+			if upText, upCol := subscriptionUpcoming(sum); upText != "" && !fold.hidden {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
 					ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(upCol), s.NoShrink(true))
 					ui.Text(upText).Style(

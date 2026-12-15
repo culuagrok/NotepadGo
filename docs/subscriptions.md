@@ -2,6 +2,8 @@
 
 In an untitled note or a Markdown file, open the command palette with **Ctrl+Shift+P** (**Cmd+Shift+P** on macOS) and choose **Insert Subscription Tracker**. Replace the sample with your own services. Save the note as a `.md` file to keep the live preview when you reopen it.
 
+Click the arrow beside the chart icon to hide the summary under the title (the count, totals and next renewal) and keep only the list, for example on a sticky note. Click it again to show the summary. Each tab remembers the choice across restarts.
+
 Click the tracker background to edit its Markdown. Move the caret to a line outside the marker and table to see the totals again. **Ctrl+Shift+V** toggles the whole preview. **Ctrl+Alt+N** turns the document into a sticky note.
 
 ## Example

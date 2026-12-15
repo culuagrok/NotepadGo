@@ -309,8 +309,13 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 							return n.snoozeUntil(tableStart, it)
 						},
 					}
-					inPlaceBlock(first, tableLast, subscriptionHeight(rep, size, width), "Subscriptions", false, func() {
-						subscriptionView(rep, size, width, onAction, rem, hover)
+					fold := subscriptionFold{hidden: n.subSummaryHidden, toggle: func() {
+						n.subSummaryHidden = !n.subSummaryHidden
+						n.touchView()
+						n.ws.touch()
+					}}
+					inPlaceBlock(first, tableLast, subscriptionHeight(rep, size, width, fold.hidden), "Subscriptions", false, func() {
+						subscriptionViewWith(rep, size, width, onAction, rem, hover, fold)
 					})
 				}
 			} else if next, warn := accountTable(d, bl); next != nil {
@@ -356,6 +361,7 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 						peakHoursCard(schedule, peakNow, size, n.peakDetails, func() {
 							n.peakDetails = !n.peakDetails
 							n.touchView()
+							n.ws.touch()
 						})
 					})
 					continue
