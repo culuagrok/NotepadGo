@@ -50,10 +50,15 @@ func (n *note) reminderLead() int {
 	return n.ws.group().reminderLead()
 }
 
+// reminderRow is one dated row of a subscription, account or task tracker.
 type reminderRow struct {
 	start int
-	item  subscription.Item
+	item  subscription.Item // subscriptions only
 	key   string
+	kind  string // subscription, trial, account, expired, task or overdue
+	line  string // the notification's line for this row
+	due   func(lead int, now time.Time, state subscription.ReminderState) bool
+	sent  func(lead int, now time.Time) subscription.ReminderState
 }
 
 func (n *note) reminderSource() string {
@@ -73,7 +78,18 @@ func reminderRows(source, text string, now time.Time) []reminderRow {
 			pair := [2]string{it.Name, it.Next}
 			counts[pair]++
 			sum := sha256.Sum256([]byte(fmt.Sprintf("%q/%q/%q/%d", source, it.Name, it.Next, counts[pair])))
-			rows = append(rows, reminderRow{start, it, fmt.Sprintf("%x", sum[:16])})
+			kind := "subscription"
+			if it.Status == "trial" {
+				kind = "trial"
+			}
+			rows = append(rows, reminderRow{
+				start: start, item: it, key: fmt.Sprintf("%x", sum[:16]), kind: kind,
+				line: clip(it.Name) + " · " + it.Countdown + " (" + it.Next + ")",
+				due: func(lead int, now time.Time, st subscription.ReminderState) bool {
+					return subscription.ReminderDue(it, lead, now, st)
+				},
+				sent: func(lead int, now time.Time) subscription.ReminderState { return subscription.Delivered(it, now, lead) },
+			})
 		}
 	}
 	return rows

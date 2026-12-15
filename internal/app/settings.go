@@ -90,7 +90,7 @@ func (g *group) definitions() []setting {
 			showTheme(id)
 		}
 	}
-	add(reminderSetting, "Subscription reminders", "Desktop alerts for renewals and trial endings in all open Markdown trackers, before and on the due date. Requires NotepadGo to be running.", "off", "off", "1 day", "3 days", "7 days")
+	add(reminderSetting, "Reminders", "Desktop alerts from all open Markdown trackers: subscription renewals, trial endings and expiring accounts the chosen days before and on the date, and tasks at their due time. Requires NotepadGo to be running.", "off", "off", "1 day", "3 days", "7 days")
 	s = add("files.newNoteMode", "New note mode", "Choose how new tabs and sticky notes open.", "plain", "plain", "markdown", "paper")
 	s.read = func() any {
 		if g.newMode == "" {

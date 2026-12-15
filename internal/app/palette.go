@@ -254,6 +254,16 @@ func (w *workspace) collectCommands(openFiles, openFonts func(), ctx *ui.Context
 					n.insertMarkdownBlock(accountTrackerSample(now))
 				}
 			})
+		a.add("edit.insertTaskTracker", "Insert Task Tracker", "Markdown · Track to-dos with due dates and repeats",
+			"markdown table tasks todo to-do checklist deadline due repeat recurring reminder tracker template", ui.KeyShortcut{}, func() {
+				if n := w.active(); n.canInsertMarkdownBlock() {
+					now := time.Now()
+					if ctx != nil {
+						now = ctx.Now().Local()
+					}
+					n.insertMarkdownBlock(taskTrackerSample(now))
+				}
+			})
 		a.add("edit.insertSubscriptionTracker", "Insert Subscription Tracker", "Markdown · Insert a sample subscription table",
 			"markdown table subscriptions billing recurring tracker template", ui.KeyShortcut{}, func() {
 				if n := w.active(); n.canInsertMarkdownBlock() {

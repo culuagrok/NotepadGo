@@ -4,13 +4,12 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-
-	"notepad/internal/subscription"
 )
 
 const reminderPrefix = "subscription-"
@@ -127,7 +126,7 @@ func (r *reminderRunner) check(ctx context.Context, g *group, lead int, now time
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		rows := reminderRows(d.source, d.text, now)
+		rows := allReminderRows(d.source, d.text, now)
 		if len(rows) == 0 {
 			continue
 		}
@@ -140,7 +139,7 @@ func (r *reminderRunner) check(ctx context.Context, g *group, lead int, now time
 			for _, row := range rows {
 				live[row.key] = true
 				rec := g.reminderHistory[row.key]
-				if subscription.ReminderDue(row.item, lead, now, rec.schedule()) {
+				if row.due(lead, now, rec.schedule()) {
 					prior[row.key] = rec
 					due = append(due, row)
 				}
@@ -163,7 +162,7 @@ func (r *reminderRunner) check(ctx context.Context, g *group, lead int, now time
 			for _, row := range due {
 				// A new snooze while the OS permission dialog was open wins.
 				if g.reminderHistory[row.key] == prior[row.key] {
-					g.setReminder(row.key, reminderRecord{Last: subscription.Delivered(row.item, now, lead), Updated: now.Unix()})
+					g.setReminder(row.key, reminderRecord{Last: row.sent(lead, now), Updated: now.Unix()})
 				}
 			}
 		})
@@ -184,20 +183,25 @@ func (r *reminderRunner) check(ctx context.Context, g *group, lead int, now time
 }
 
 func reminderMessage(id string, due []reminderRow) mygo.NotificationOptions {
-	o := mygo.NotificationOptions{ID: reminderPrefix + id, Group: "subscriptions", Title: "Subscription renewal"}
+	o := mygo.NotificationOptions{ID: reminderPrefix + id, Group: "subscriptions", Title: reminderTitles[due[0].kind]}
 	if len(due) > 1 {
-		o.Title = fmt.Sprintf("%d subscription reminders", len(due))
-	} else if due[0].item.Status == "trial" {
-		o.Title = "Trial ending"
+		group := func(kind string) string {
+			switch kind {
+			case "subscription", "trial":
+				return "subscription"
+			case "account", "expired":
+				return "account"
+			}
+			return "task"
+		}
+		o.Title = fmt.Sprintf("%d reminders", len(due))
+		if !slices.ContainsFunc(due, func(r reminderRow) bool { return group(r.kind) != group(due[0].kind) }) {
+			o.Title = fmt.Sprintf("%d %s reminders", len(due), group(due[0].kind))
+		}
 	}
 	var lines []string
 	for _, row := range due[:min(len(due), 3)] {
-		it := row.item
-		name := []rune(it.Name)
-		if len(name) > 40 {
-			name = append(name[:39], '…')
-		}
-		lines = append(lines, string(name)+" · "+it.Countdown+" ("+it.Next+")")
+		lines = append(lines, row.line)
 	}
 	if len(due) > 3 {
 		lines = append(lines, fmt.Sprintf("+%d more", len(due)-3))

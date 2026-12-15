@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 
 	"notepad/internal/account"
+	"notepad/internal/subscription"
 )
 
 // accountTrackerSample is what Insert Account Tracker adds.
@@ -48,6 +49,10 @@ func accountTable(d *parser.Document, bl *parser.Block) (*parser.Block, int) {
 
 func (n *note) accountAction(start, end int, version uint64, action string, it account.Item) {
 	c := ui.Current()
+	if strings.HasPrefix(action, "remind-") {
+		n.reminderAction(0, action, subscription.Item{})
+		return
+	}
 	dialog := n.accDialog
 	stale := func() bool {
 		return dialog == nil || n.accDialog != dialog || !n.liveOn() || n.code.Buffer.Version() != version

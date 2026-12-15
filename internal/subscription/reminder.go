@@ -40,7 +40,11 @@ func Delivered(it Item, now time.Time, lead int) ReminderState {
 	if !ok {
 		return ReminderState{}
 	}
-	days := calendarDaysUntil(nextUTC, now)
+	return DeliveredInDays(calendarDaysUntil(nextUTC, now), lead)
+}
+
+// DeliveredInDays is Delivered for a date that is days calendar days away.
+func DeliveredInDays(days, lead int) ReminderState {
 	switch {
 	case days <= 0:
 		return ReminderState{Stage: reminderStageDue}
@@ -50,6 +54,36 @@ func Delivered(it Item, now time.Time, lead int) ReminderState {
 		return ReminderState{}
 	}
 }
+
+// DueInDays is ReminderDue for a date that is days calendar days away, for
+// trackers other than subscriptions.
+func DueInDays(days, lead int, now time.Time, state ReminderState) bool {
+	if lead <= 0 {
+		return false
+	}
+	if until := state.Until(); !until.IsZero() {
+		return !now.Before(until)
+	}
+	if days <= 0 {
+		return state.Stage != reminderStageDue
+	}
+	if days <= lead {
+		return state.Stage != reminderStageLead && state.Stage != reminderStageDue
+	}
+	return false
+}
+
+// DueAt reports whether a single reminder at the instant at should fire.
+// It fires once, late if the app was not running.
+func DueAt(at, now time.Time, state ReminderState) bool {
+	if until := state.Until(); !until.IsZero() {
+		return !now.Before(until)
+	}
+	return !now.Before(at) && state.Stage != reminderStageDue
+}
+
+// DeliveredAt is the state after a reminder from DueAt was delivered.
+func DeliveredAt() ReminderState { return ReminderState{Stage: reminderStageDue} }
 
 // ReminderDue reports whether a reminder should fire for it at now under the
 // global lead window (in calendar days; <= 0 disables reminders) and prior state.
@@ -61,17 +95,7 @@ func ReminderDue(it Item, lead int, now time.Time, state ReminderState) bool {
 	if !ok {
 		return false
 	}
-	if until := state.Until(); !until.IsZero() {
-		return !now.Before(until)
-	}
-	days := calendarDaysUntil(nextUTC, now)
-	if days <= 0 {
-		return state.Stage != reminderStageDue
-	}
-	if days <= lead {
-		return state.Stage != reminderStageLead && state.Stage != reminderStageDue
-	}
-	return false
+	return DueInDays(calendarDaysUntil(nextUTC, now), lead, now, state)
 }
 
 func reminderEligible(it Item) (time.Time, bool) {

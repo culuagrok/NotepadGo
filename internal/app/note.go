@@ -58,6 +58,10 @@ type note struct {
 
 	subDialog *subscriptionDialog
 	accDialog *accountDialog
+	// taskDialog adds and edits rows of task trackers.
+	taskDialog *taskDialog
+	// showDoneTasks lists finished tasks under task trackers.
+	showDoneTasks bool
 	// subSummaryHidden hides the totals under subscription trackers' titles.
 	subSummaryHidden bool
 	preview          bool               // the Markdown live preview shows

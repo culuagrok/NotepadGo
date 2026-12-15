@@ -55,6 +55,7 @@ type sessionTab struct {
 	// summaries hidden.
 	PeakDetails       bool `json:"peakDetails,omitempty"`
 	HideSubscriptions bool `json:"hideSubscriptionSummary,omitempty"`
+	ShowDoneTasks     bool `json:"showCompletedTasks,omitempty"`
 }
 
 // sessionWindow is a window as the session keeps it: its tabs, the one it
@@ -278,7 +279,7 @@ func (g *group) snapshot() (sessionData, map[string]backup) {
 				ID: n.id, Path: n.path, Name: n.name,
 				Encoding: n.encoding, EOL: n.lineEnding, SavedEncoding: n.saved.Encoding,
 				Edited: n.edited, Stamp: n.stamp, Preview: n.preview, Paper: n.paper,
-				Backgrounds: n.backgrounds, PeakDetails: n.peakDetails, HideSubscriptions: n.subSummaryHidden,
+				Backgrounds: n.backgrounds, PeakDetails: n.peakDetails, HideSubscriptions: n.subSummaryHidden, ShowDoneTasks: n.showDoneTasks,
 			})
 			if n.edited {
 				texts[n.id] = backup{n.rev, n.text}
@@ -502,7 +503,7 @@ func (w *workspace) restoreTab(t sessionTab) *note {
 	n.id = t.ID
 	n.preview = t.Preview
 	n.paper = t.Paper
-	n.peakDetails, n.subSummaryHidden = t.PeakDetails, t.HideSubscriptions
+	n.peakDetails, n.subSummaryHidden, n.showDoneTasks = t.PeakDetails, t.HideSubscriptions, t.ShowDoneTasks
 	n.backgrounds = t.Backgrounds.normalized()
 	if hasText {
 		n.setText(text)

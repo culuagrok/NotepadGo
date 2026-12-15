@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 
 	"notepad/internal/account"
+	"notepad/internal/task"
 	"notepad/internal/subscription"
 )
 
@@ -228,7 +229,7 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 	}
 	skip := -1 // blocks before it are drawn in place, as a table's cells
 	version := b.Version()
-	var subNow, peakNow time.Time
+	var subNow, peakNow, taskNow time.Time
 	for i := 1; i < d.Len(); i++ {
 		bl := d.Block(i)
 		if i < skip {
@@ -333,7 +334,34 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 						n.accountAction(tableStart, tableEnd, version, action, it)
 					}
 					inPlaceBlock(first, tableLast, accountHeight(rep, size, width), "Accounts", false, func() {
-						accountView(rep, warn, size, width, onAction, hover)
+						accountView(rep, warn, size, width, n.reminderLead(), onAction, hover)
+					})
+				}
+			} else if next := taskTable(d, bl); next != nil {
+				skip = next.Next
+				tableLast := lastLine(next)
+				if !touched(first, tableLast) {
+					// Times left count minutes, so refresh on the minute.
+					if taskNow.IsZero() {
+						taskNow = ui.Current().Now().Local()
+						delay := taskNow.Truncate(time.Minute).Add(time.Minute).Sub(taskNow)
+						ui.OnCleanup(ui.Current().After(delay, n.touchView))
+					}
+					rep := task.FromTable(d, bl.Next, taskNow)
+					tableStart := lineStart(lineOf(next.Start))
+					tableEnd := lineStart(tableLast) + len(b.Line(tableLast))
+					tr := taskTracker{now: taskNow, lead: n.reminderLead(), showDone: n.showDoneTasks, hover: hover,
+						onAction: func(action string, it task.Item) {
+							n.taskAction(tableStart, tableEnd, version, action, it)
+						},
+						toggle: func() {
+							n.showDoneTasks = !n.showDoneTasks
+							n.touchView()
+							n.ws.touch()
+						},
+					}
+					inPlaceBlock(first, tableLast, taskHeight(rep, size, tr.showDone), "Tasks", false, func() {
+						taskView(rep, size, tr)
 					})
 				}
 			}

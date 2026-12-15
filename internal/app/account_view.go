@@ -68,7 +68,7 @@ func accountHeight(rep account.Report, size, width float32) float32 {
 
 // accountView shows an account table as a card. Background clicks bubble to
 // the wrapping box to edit the Markdown; buttons and row menus take their own.
-func accountView(rep account.Report, warn int, size, width float32, onAction func(string, account.Item), hover *subscriptionHover) {
+func accountView(rep account.Report, warn int, size, width float32, lead int, onAction func(string, account.Item), hover *subscriptionHover) {
 	if size <= 0 {
 		size = 13
 	}
@@ -90,6 +90,7 @@ func accountView(rep account.Report, warn int, size, width float32, onAction fun
 				}
 			})
 			if onAction != nil {
+				reminderBell("Account reminders", func() int { return lead }, "", func(action string) { onAction(action, account.Item{}) })
 				ui.ButtonBase().KeepFocus().Label("Add account").Tooltip("Add account").
 					Style(s.Padding(3, 8), s.Radius(5), s.Align(s.Center), s.Background(s.Palette.Background),
 						s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Cursor(s.CursorPointer), s.NoShrink(true),

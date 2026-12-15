@@ -67,20 +67,19 @@ func formatSnoozeUntil(until time.Time) string {
 	return until.Local().Format("Jan 2 15:04")
 }
 
-func subscriptionReminderTooltip(lead int) string {
-	switch lead {
-	case 1:
-		return "Subscription reminders (all open trackers): 1 day before"
-	case 3:
-		return "Subscription reminders (all open trackers): 3 days before"
-	case 7:
-		return "Subscription reminders (all open trackers): 7 days before"
-	default:
-		return "Subscription reminders (all open trackers): Off"
+func reminderTooltip(lead int) string {
+	if lead == 0 {
+		return "Reminders (all open trackers): Off"
 	}
+	if lead == 1 {
+		return "Reminders (all open trackers): 1 day before"
+	}
+	return fmt.Sprintf("Reminders (all open trackers): %d days before", lead)
 }
 
-func buildSubscriptionReminderMenu(m *ui.Menu, lead int, onAction func(string, subscription.Item)) {
+// buildReminderMenu offers the one reminder setting every tracker shares.
+// note, when set, ends the menu with how this tracker uses it.
+func buildReminderMenu(m *ui.Menu, lead int, note string, pick func(action string)) {
 	m.Item("Reminders (all open trackers)").Disabled(true)
 	m.Separator()
 	choices := []struct {
@@ -94,10 +93,32 @@ func buildSubscriptionReminderMenu(m *ui.Menu, lead int, onAction func(string, s
 		{"7 days before", 7, "remind-7"},
 	}
 	for _, ch := range choices {
-		m.Item(ch.label).Radio(lead == ch.days).OnClick(func() {
-			onAction(ch.action, subscription.Item{})
-		})
+		m.Item(ch.label).Radio(lead == ch.days).OnClick(func() { pick(ch.action) })
 	}
+	if note != "" {
+		m.Separator()
+		m.Item(note).Disabled(true)
+	}
+}
+
+// reminderBell is the header button that shows and sets reminders.
+func reminderBell(label string, current func() int, note string, pick func(action string)) {
+	lead := current()
+	icon, color, bg, border := subscriptionIcons().bellOff, s.Palette.TextMuted, s.Palette.Background, s.Palette.Border
+	if lead > 0 {
+		icon, color, bg, border = subscriptionIcons().bell, s.Palette.Accent, s.Palette.Accent.Alpha(0.10), s.Palette.Accent.Alpha(0.35)
+	}
+	ui.ButtonBase().KeepFocus().Label(label).Tooltip(reminderTooltip(lead)).
+		Style(
+			s.Width(26), s.Height(24), s.Radius(5), s.Align(s.Center), s.Justify(s.Center),
+			s.Background(bg), s.BorderWidth(1), s.BorderColor(border),
+			s.Cursor(s.CursorPointer), s.NoShrink(true),
+			s.Hover(s.Background(s.Palette.SurfaceHover)),
+		).
+		Menu(func(m *ui.Menu) { buildReminderMenu(m, current(), note, pick) }).
+		Children(func() {
+			ui.Icon(icon).Style(s.Width(13), s.Height(13), s.TextColor(color))
+		})
 }
 
 // subscriptionSummary holds counts and the soonest renewal derived from
@@ -378,28 +399,9 @@ func subscriptionViewWith(rep subscription.Report, size, width float32, onAction
 							Children(func() {
 								ui.Icon(subscriptionIcons().chart).Style(s.Width(13), s.Height(13), s.TextColor(s.Palette.TextMuted))
 							})
-						lead := rem.reminderLead()
-						bellIcon := subscriptionIcons().bellOff
-						bellColor := s.Palette.TextMuted
-						bellBG := s.Palette.Background
-						bellBorder := s.Palette.Border
-						if lead > 0 {
-							bellIcon = subscriptionIcons().bell
-							bellColor = s.Palette.Accent
-							bellBG = s.Palette.Accent.Alpha(0.10)
-							bellBorder = s.Palette.Accent.Alpha(0.35)
-						}
-						ui.ButtonBase().KeepFocus().Label("Subscription reminders").Tooltip(subscriptionReminderTooltip(lead)).
-							Style(
-								s.Width(26), s.Height(24), s.Radius(5), s.Align(s.Center), s.Justify(s.Center),
-								s.Background(bellBG), s.BorderWidth(1), s.BorderColor(bellBorder),
-								s.Cursor(s.CursorPointer), s.NoShrink(true),
-								s.Hover(s.Background(s.Palette.SurfaceHover)),
-							).
-							Menu(func(m *ui.Menu) { buildSubscriptionReminderMenu(m, rem.reminderLead(), onAction) }).
-							Children(func() {
-								ui.Icon(bellIcon).Style(s.Width(13), s.Height(13), s.TextColor(bellColor))
-							})
+						reminderBell("Subscription reminders", rem.reminderLead, "", func(action string) {
+							onAction(action, subscription.Item{})
+						})
 						ui.ButtonBase().KeepFocus().Label("Add subscription").Tooltip("Add subscription").
 							Style(
 								s.Padding(3, 8), s.Radius(5), s.Align(s.Center), s.Justify(s.Center),

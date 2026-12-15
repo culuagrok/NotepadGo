@@ -63,7 +63,7 @@ For example, a 120 USD annual plan averages 10 USD per month in **Costs**. **For
 
 ## Desktop reminders
 
-Reminders start **off**. Click the bell beside **+ Add** or open **Preferences → General → Subscription reminders**. Choose **1 day**, **3 days** or **7 days** before the date. This single choice applies to all open trackers, including background tabs and sticky notes.
+Reminders start **off**. Click the bell beside **+ Add** or open **Preferences → General → Reminders**. Choose **1 day**, **3 days** or **7 days** before the date. This single choice applies to all open trackers, including background tabs and sticky notes, and also turns on [account](accounts.md#reminders) and [task](tasks.md#reminders) reminders.
 
 - The app checks once a minute while running. It sends one reminder in the selected window and another on the due date, using your local calendar. If the app missed the date, it sends one overdue reminder when it next sees the row.
 - Active paid cycles and trials with an end date qualify. Paused, cancelled, invalid and active free rows are skipped. Desktop alerts can show service names and dates. Click an alert to open its note.
