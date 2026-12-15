@@ -40,10 +40,15 @@ type Item struct {
 	Row        int    // 1-based row in source order
 	Site       string // a web address, a domain or a name
 	Account    string // the login, often an email address
-	LastAccess string // the last sign-in, YYYY-MM-DD or YYYY/MM/DD as written
+	LastAccess string // the last sign-in, YYYY-MM-DD or YYYY/MM/DD as written, optionally with HH:MM
 	Days       int    // days without a sign-in before the provider closes it
 	Expires    string // LastAccess plus Days, written like LastAccess
-	Left       int    // days from today until Expires, negative once expired
+	Left       int    // calendar days from today until Expires, negative once expired
+	Timed      bool   // LastAccess has a time
+	At         time.Time
+	// Countdown describes the time left, such as "82 days left", or
+	// "2d 20h left" when LastAccess has a time.
+	Countdown string
 }
 
 // Headers are the columns a new table gets.
@@ -107,6 +112,54 @@ func ParseDate(raw string) (time.Time, byte, bool) {
 	return t, sep, true
 }
 
+// ParseAccess reads a last access date, optionally followed by a 24-hour
+// HH:MM, such as "2026-12-18 11:00". at is that instant in loc.
+func ParseAccess(raw string, loc *time.Location) (at time.Time, sep byte, timed, ok bool) {
+	date, hour, minute, timed, ok := subscription.SplitClock(raw)
+	if !ok {
+		return time.Time{}, 0, false, false
+	}
+	day, sep, ok := ParseDate(date)
+	if !ok {
+		return time.Time{}, 0, false, false
+	}
+	y, m, d := day.Date()
+	return time.Date(y, m, d, hour, minute, 0, 0, loc), sep, timed, true
+}
+
+// fill computes Expires, Left, At and Countdown from last, the last access
+// in now's zone.
+func fill(it *Item, last time.Time, sep byte, timed bool, now time.Time) {
+	it.Timed = timed
+	it.At = last.AddDate(0, 0, it.Days)
+	it.Expires = formatDate(it.At, sep) + subscription.FormatClock(it.At.Hour(), it.At.Minute(), timed)
+	it.Left = int(today(it.At).Sub(today(now)).Hours() / 24)
+	it.Countdown = Countdown(*it, now)
+}
+
+// Countdown describes the time left before it expires: days, as Status,
+// or "2d 20h left" and "Expired 3h 10m ago" when it has a time.
+func Countdown(it Item, now time.Time) string {
+	if !it.Timed {
+		return Status(it.Left)
+	}
+	switch left := it.At.Sub(now); {
+	case left >= time.Minute:
+		return subscription.Span(left) + " left"
+	case left > -time.Minute:
+		return "Expires now"
+	default:
+		return "Expired " + subscription.Span(-left) + " ago"
+	}
+}
+
+// RemindDays is the days left for reminders. An account with a time counts
+// as expiring tomorrow until that time on its last day.
+func RemindDays(it Item, now time.Time) int {
+	left := int(today(it.At).Sub(today(now)).Hours() / 24)
+	return subscription.DaysAt(left, it.At, it.Timed, now)
+}
+
 func formatDate(t time.Time, sep byte) string {
 	s := string(sep)
 	return t.Format("2006" + s + "01" + s + "02")
@@ -160,7 +213,6 @@ func FromTable(d *parser.Document, tableIdx int, now time.Time) Report {
 			return Report{Errors: []string{fmt.Sprintf("invalid header column %d: expected %q, got %q", i+1, Headers[i], head[i])}}
 		}
 	}
-	day := today(now)
 	var report Report
 	for idx, rowIdx := range rows[1:] {
 		row := idx + 1
@@ -174,9 +226,9 @@ func FromTable(d *parser.Document, tableIdx int, now time.Time) Report {
 		if cells[0] == "" {
 			errs = append(errs, "missing site")
 		}
-		last, sep, ok := ParseDate(cells[2])
+		last, sep, timed, ok := ParseAccess(cells[2], now.Location())
 		if !ok {
-			errs = append(errs, fmt.Sprintf("invalid last access %q, use YYYY-MM-DD", cells[2]))
+			errs = append(errs, fmt.Sprintf("invalid last access %q, use YYYY-MM-DD or YYYY-MM-DD HH:MM", cells[2]))
 		}
 		days, ok := parseDays(cells[3])
 		if !ok {
@@ -186,31 +238,39 @@ func FromTable(d *parser.Document, tableIdx int, now time.Time) Report {
 			report.Errors = append(report.Errors, fmt.Sprintf("row %d: %s", row, strings.Join(errs, "; ")))
 			continue
 		}
-		expires := last.AddDate(0, 0, days)
-		report.Items = append(report.Items, Item{
+		it := Item{
 			Row:        row,
 			Site:       cells[0],
 			Account:    cells[1],
 			LastAccess: cells[2],
 			Days:       days,
-			Expires:    formatDate(expires, sep),
-			Left:       int(expires.Sub(day).Hours() / 24),
-		})
+		}
+		fill(&it, last, sep, timed, now)
+		report.Items = append(report.Items, it)
 	}
-	slices.SortStableFunc(report.Items, func(a, b Item) int { return a.Left - b.Left })
+	slices.SortStableFunc(report.Items, func(a, b Item) int {
+		if a.Left != b.Left {
+			return a.Left - b.Left
+		}
+		return a.At.Compare(b.At)
+	})
 	return report
 }
 
 // Accessed returns it signed in on now's local date, in the same date style.
+// A last access with a time gets now's time.
 func Accessed(it Item, now time.Time) Item {
-	sep := byte('-')
-	if _, s, ok := ParseDate(it.LastAccess); ok {
-		sep = s
+	sep, timed := byte('-'), false
+	if _, s, t, ok := ParseAccess(it.LastAccess, now.Location()); ok {
+		sep, timed = s, t
 	}
-	day := today(now)
-	it.LastAccess = formatDate(day, sep)
-	it.Expires = formatDate(day.AddDate(0, 0, it.Days), sep)
-	it.Left = it.Days
+	y, m, d := now.Date()
+	last := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
+	if timed {
+		last = time.Date(y, m, d, now.Hour(), now.Minute(), 0, 0, now.Location())
+	}
+	it.LastAccess = formatDate(last, sep) + subscription.FormatClock(last.Hour(), last.Minute(), timed)
+	fill(&it, last, sep, timed, now)
 	return it
 }
 

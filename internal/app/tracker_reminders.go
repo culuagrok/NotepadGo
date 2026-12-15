@@ -68,15 +68,14 @@ func allReminderRows(source, text string, now time.Time) []reminderRow {
 				if it.Account != "" {
 					name += " (" + it.Account + ")"
 				}
-				left := it.Left
 				rows = append(rows, reminderRow{
 					start: start, kind: kind, key: key("account", source, it.Site, it.Account, it.Expires),
-					line: clip(name) + " · " + account.Status(left) + " (" + it.Expires + ")",
+					line: clip(name) + " · " + it.Countdown + " (" + it.Expires + ")",
 					due: func(lead int, now time.Time, st subscription.ReminderState) bool {
-						return subscription.DueInDays(left, lead, now, st)
+						return subscription.DueInDays(account.RemindDays(it, now), lead, now, st)
 					},
-					sent: func(lead int, _ time.Time) subscription.ReminderState {
-						return subscription.DeliveredInDays(left, lead)
+					sent: func(lead int, now time.Time) subscription.ReminderState {
+						return subscription.DeliveredInDays(account.RemindDays(it, now), lead)
 					},
 				})
 			}

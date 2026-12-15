@@ -22,7 +22,7 @@ On 2026-12-15 the card lists 4shared.com first: it expires on 2027-03-03, 78 day
 
 - **Site** is a web address, a domain such as `degoo.com`, or a name. A web address or domain shows as its domain and can be opened from the card.
 - **Account** is the login, usually an email address. It can be blank.
-- **Last access** is the date you last signed in, as `YYYY-MM-DD` or `YYYY/MM/DD`.
+- **Last access** is the date you last signed in, as `YYYY-MM-DD` or `YYYY/MM/DD`, optionally followed by a 24-hour time such as `2026-12-14 11:00`. Dates and times are in your local time.
 - **Expires after** is how many days without a sign-in the service allows, such as `90`.
 
 The card computes the expiry date (last access plus that many days) and the days left, so you don't keep them in the table. The headings may also be written `Web / App`, `Last login` or `Expired in`. You can add more columns after the four, such as notes. The tracker keeps them and doesn't show them.
@@ -31,7 +31,7 @@ Rows with invalid data show a warning and are left out.
 
 ## Colors and warnings
 
-Accounts are sorted by days left. A badge turns amber 7 days before the expiry date and red on the day it expires or after. To warn earlier, change the marker, for example `<!-- accounts warn=14 -->`.
+Accounts are sorted by days left. When **Last access** has a time, the account expires at that time on its last day and the badge counts down in days and hours, such as **2d 20h left** or **Expired 3h 10m ago**. A badge turns amber 7 days before the expiry date and red on the day it expires or after. To warn earlier, change the marker, for example `<!-- accounts warn=14 -->`.
 
 ## Actions
 
@@ -39,7 +39,7 @@ Click **+ Add** for a new account. Open **…** beside an account, or right-clic
 
 | Action | What it does |
 | --- | --- |
-| Mark accessed today | Sets **Last access** to today, in the same date style, after you signed in. |
+| Mark accessed today | Sets **Last access** to today, in the same date style, after you signed in. A last access with a time gets the current time. |
 | Open site | Opens the site in your browser. |
 | Copy account | Copies the login. |
 | Edit | Changes the site, account, last access or days. |
@@ -51,7 +51,7 @@ Each change is one undo step (**Ctrl+Z**). Click the card's background to edit t
 
 Click the bell beside **+ Add** to get a desktop alert before an account expires. Choose **1 day**, **3 days** or **7 days** before. The setting is shared with [subscription reminders](subscriptions.md#desktop-reminders) and [task reminders](tasks.md#reminders), and starts **off**.
 
-- You get one alert when an account enters that window and another on the day it expires. If the app wasn't running, one alert comes when it next sees the row.
+- You get one alert when an account enters that window and another on the day it expires, at its time when **Last access** has one. If the app wasn't running, one alert comes when it next sees the row.
 - The alert names the site, the login and the expiry date. Click it to open the note.
 - **Mark accessed today** moves the expiry date, so alerts start again for the new date.
 - NotepadGo has to be running. Use **Hide to Tray for Reminders** to keep it checking with the windows hidden.

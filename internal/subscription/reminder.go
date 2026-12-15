@@ -36,11 +36,11 @@ func Snooze(until time.Time) ReminderState {
 // an early reminder outside the lead window returns the zero ReminderState so
 // the later lead and due notices still fire.
 func Delivered(it Item, now time.Time, lead int) ReminderState {
-	nextUTC, ok := parseISODate(strings.TrimSpace(it.Next))
+	days, ok := reminderDays(it.Next, now)
 	if !ok {
 		return ReminderState{}
 	}
-	return DeliveredInDays(calendarDaysUntil(nextUTC, now), lead)
+	return DeliveredInDays(days, lead)
 }
 
 // DeliveredInDays is Delivered for a date that is days calendar days away.
@@ -91,29 +91,42 @@ func ReminderDue(it Item, lead int, now time.Time, state ReminderState) bool {
 	if lead <= 0 {
 		return false
 	}
-	nextUTC, ok := reminderEligible(it)
-	if !ok {
+	if !reminderEligible(it) {
 		return false
 	}
-	return DueInDays(calendarDaysUntil(nextUTC, now), lead, now, state)
+	days, ok := reminderDays(it.Next, now)
+	return ok && DueInDays(days, lead, now, state)
 }
 
-func reminderEligible(it Item) (time.Time, bool) {
+// reminderDays counts calendar days to next for reminders. A date with a
+// time counts as tomorrow until the time, so the due reminder comes then.
+func reminderDays(next string, now time.Time) (int, bool) {
+	date, at, timed, ok := nextAt(strings.TrimSpace(next), now.Location())
+	if !ok {
+		return 0, false
+	}
+	return DaysAt(calendarDaysUntil(date, now), at, timed, now), true
+}
+
+// DaysAt adjusts days, the calendar days until a date, for reminders: a
+// date with a time counts as tomorrow on the day until the instant at.
+func DaysAt(days int, at time.Time, timed bool, now time.Time) int {
+	if timed && days == 0 && now.Before(at) {
+		return 1
+	}
+	return days
+}
+
+func reminderEligible(it Item) bool {
 	status := strings.ToLower(strings.TrimSpace(it.Status))
 	cycle := strings.ToLower(strings.TrimSpace(it.Cycle))
 	switch status {
 	case "active":
-		if annualFactor(cycle) == 0 {
-			return time.Time{}, false
-		}
+		return annualFactor(cycle) != 0
 	case "trial":
-		if annualFactor(cycle) == 0 && cycle != "free" {
-			return time.Time{}, false
-		}
-	default:
-		return time.Time{}, false
+		return annualFactor(cycle) != 0 || cycle == "free"
 	}
-	return parseISODate(strings.TrimSpace(it.Next))
+	return false
 }
 
 func calendarDaysUntil(nextUTC, now time.Time) int {

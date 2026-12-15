@@ -43,6 +43,10 @@ type Item struct {
 	URL       string
 	AutoRenew bool
 	Anchor    int
+	// Timed is set when Next has a time, such as "2027-01-01 09:00"; At is
+	// then the instant it falls due in now's zone.
+	Timed bool
+	At    time.Time
 }
 
 // Total is the aggregated cost of active subscriptions in a single currency.
@@ -169,17 +173,23 @@ func FromTable(d *parser.Document, tableIdx int, now time.Time) Report {
 		var nextStr string
 		var days int
 		var countdown string
+		var at time.Time
+		var timed bool
 		dateOptional := cycle == "free" || status == "paused" || status == "cancelled"
 		if nextRaw == "" {
 			if validCycle && validStatus && !dateOptional {
 				rowErrs = append(rowErrs, "missing next date")
 			}
-		} else if nextUTC, ok := parseISODate(nextRaw); !ok {
-			rowErrs = append(rowErrs, fmt.Sprintf("invalid next date %q", nextRaw))
+		} else if nextUTC, nextInstant, nextTimed, ok := nextAt(nextRaw, now.Location()); !ok {
+			rowErrs = append(rowErrs, fmt.Sprintf("invalid next date %q, use YYYY-MM-DD or YYYY-MM-DD HH:MM", nextRaw))
 		} else {
 			nextStr = nextRaw
 			days = int((nextUTC.Unix() - todayUTC.Unix()) / 86400)
 			countdown = formatCountdown(days)
+			if nextTimed {
+				at, timed = nextInstant, true
+				countdown = timedCountdown(at.Sub(now))
+			}
 		}
 
 		var urlStr string
@@ -227,6 +237,8 @@ func FromTable(d *parser.Document, tableIdx int, now time.Time) Report {
 			URL:       urlStr,
 			AutoRenew: autoRenew,
 			Anchor:    anchor,
+			Timed:     timed,
+			At:        at,
 		})
 
 		if status == "active" {
@@ -385,8 +397,11 @@ func formatPrice(raw string) string {
 	return intPart + "." + fracPart
 }
 
+// parseISODate reads the calendar date of YYYY-MM-DD, optionally followed by
+// HH:MM, as a UTC midnight.
 func parseISODate(raw string) (time.Time, bool) {
-	if len(raw) != 10 {
+	raw, _, _, _, ok := SplitClock(raw)
+	if !ok || len(raw) != 10 {
 		return time.Time{}, false
 	}
 	t, err := time.Parse("2006-01-02", raw)

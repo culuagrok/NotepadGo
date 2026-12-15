@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -44,6 +45,9 @@ func accountSummary(rep account.Report, warn int) (string, s.Color) {
 		return fmt.Sprintf("%d expiring within %d days · sign in to keep", soon, warn), s.Palette.Warning
 	}
 	first := rep.Items[0]
+	if first.Timed {
+		return fmt.Sprintf("All active · next: %s · %s", account.Name(first.Site), first.Countdown), s.Palette.TextMuted
+	}
 	return fmt.Sprintf("All active · next: %s in %d days", account.Name(first.Site), first.Left), s.Palette.TextMuted
 }
 
@@ -76,6 +80,7 @@ func accountView(rep account.Report, warn int, size, width float32, lead int, on
 	smallSize := max(size-1.5, 10.5)
 	badgeSize := max(size-2, 10)
 	compact := width > 0 && width < subscriptionCompactWidth
+	dateW := accountDateWidth(rep.Items)
 
 	ui.Column().Style(s.Width(s.Fill), s.Background(s.Palette.Surface), s.BorderWidth(1),
 		s.BorderColor(s.Palette.Border), s.Radius(8), s.Overflow(s.Clip)).Children(func() {
@@ -124,8 +129,8 @@ func accountView(rep account.Report, warn int, size, width float32, lead int, on
 				ui.Row().Style(s.Width(s.Fill), s.Padding(5, 10), s.Align(s.Center), s.Gap(8), s.Background(s.Palette.Surface.Alpha(0.5))).Children(func() {
 					ui.Text("Site").Style(head, s.Grow(1), s.MinWidth(0))
 					ui.Text("Account").Style(head, s.Grow(1.3), s.MinWidth(0))
-					ui.Text("Last access").Style(head, s.Width(accColDate), s.NoShrink(true))
-					ui.Text("Expires").Style(head, s.Width(accColDate), s.NoShrink(true))
+					ui.Text("Last access").Style(head, s.Width(dateW), s.NoShrink(true))
+					ui.Text("Expires").Style(head, s.Width(dateW), s.NoShrink(true))
 					ui.Text("Left").Style(head, s.Width(accColLeft), s.NoShrink(true))
 					if onAction != nil {
 						ui.Box().Style(s.Width(subColActions), s.NoShrink(true))
@@ -133,7 +138,7 @@ func accountView(rep account.Report, warn int, size, width float32, lead int, on
 				})
 			}
 			for i, it := range rep.Items {
-				accountRow(it, warn, i > 0 || !compact, compact, rowSize, smallSize, badgeSize, onAction, hover)
+				accountRow(it, warn, i > 0 || !compact, compact, dateW, rowSize, smallSize, badgeSize, onAction, hover)
 			}
 		})
 	})
@@ -141,10 +146,19 @@ func accountView(rep account.Report, warn int, size, width float32, lead int, on
 
 const (
 	accColDate float32 = 80
+	accColTime float32 = 112 // a date with HH:MM
 	accColLeft float32 = 112
 )
 
-func accountRow(it account.Item, warn int, divider, compact bool, rowSize, smallSize, badgeSize float32, onAction func(string, account.Item), hover *subscriptionHover) {
+// accountDateWidth fits the date columns to the widest date.
+func accountDateWidth(items []account.Item) float32 {
+	if slices.ContainsFunc(items, func(it account.Item) bool { return it.Timed || len(it.LastAccess) > 10 }) {
+		return accColTime
+	}
+	return accColDate
+}
+
+func accountRow(it account.Item, warn int, divider, compact bool, dateW, rowSize, smallSize, badgeSize float32, onAction func(string, account.Item), hover *subscriptionHover) {
 	color := accountColor(it.Left, warn)
 	name := account.Name(it.Site)
 	var border s.Attr
@@ -177,7 +191,7 @@ func accountRow(it account.Item, warn int, divider, compact bool, rowSize, small
 		row.Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 				siteText(1)
-				subscriptionPill(account.Status(it.Left), badgeSize, color, color.Alpha(0.14))
+				subscriptionPill(it.Countdown, badgeSize, color, color.Alpha(0.14))
 			})
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
 				accountText(1)
@@ -197,10 +211,10 @@ func accountRow(it account.Item, warn int, divider, compact bool, rowSize, small
 	row.Children(func() {
 		siteText(1)
 		accountText(1.3)
-		ui.Text(it.LastAccess).Style(date, s.Width(accColDate))
-		ui.Text(it.Expires).Style(date, s.Width(accColDate))
+		ui.Text(it.LastAccess).Style(date, s.Width(dateW))
+		ui.Text(it.Expires).Style(date, s.Width(dateW))
 		ui.Row().Style(s.Width(accColLeft), s.NoShrink(true)).Children(func() {
-			subscriptionPill(account.Status(it.Left), badgeSize, color, color.Alpha(0.14))
+			subscriptionPill(it.Countdown, badgeSize, color, color.Alpha(0.14))
 		})
 		if menu != nil {
 			ui.Row().Style(s.Width(subColActions), s.Justify(s.End), s.NoShrink(true)).Children(func() {

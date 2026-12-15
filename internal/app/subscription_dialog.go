@@ -217,7 +217,7 @@ func (d *subscriptionDialog) mount() {
 					})
 
 					field("Next", false, 0, func() {
-						textInput(d.next, "Next", "YYYY-MM-DD", false)
+						textInput(d.next, "Next", "YYYY-MM-DD or YYYY-MM-DD HH:MM", false)
 					})
 
 					field("URL", false, 0, func() {

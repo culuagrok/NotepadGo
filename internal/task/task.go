@@ -277,20 +277,9 @@ const (
 	Overdue
 )
 
-func span(d time.Duration) string {
-	d = d.Truncate(time.Minute)
-	days, h, m := int(d/(24*time.Hour)), int(d/time.Hour)%24, int(d/time.Minute)%60
-	switch {
-	case days > 0:
-		return fmt.Sprintf("%dd %dh", days, h)
-	case h > 0:
-		return fmt.Sprintf("%dh %02dm", h, m)
-	}
-	return fmt.Sprintf("%dm", m)
-}
-
-// Left is the time left before a task is due, such as "in 2h 05m",
-// "Tomorrow" or "Overdue 3 days", and how urgent it is.
+// Left is the time left before a task is due, such as "Tomorrow" or
+// "Overdue 3 days", or "in 2d 20h" and "Overdue 3h 10m" for a task with a
+// time, and how urgent it is.
 func Left(it Item, now time.Time) (string, Level) {
 	if !it.Dated() {
 		return "", NoDate
@@ -299,20 +288,14 @@ func Left(it Item, now time.Time) (string, Level) {
 	if it.Timed {
 		d := it.At.Sub(now)
 		switch {
-		case days <= -2:
-			return fmt.Sprintf("Overdue %d days", -days), Overdue
-		case days >= 2:
-			return fmt.Sprintf("in %d days", days), Later
-		case d < 0 && -d >= time.Minute:
-			return "Overdue " + span(-d), Overdue
+		case d <= -time.Minute:
+			return "Overdue " + subscription.Span(-d), Overdue
 		case d < time.Minute:
 			return "Due now", Today
 		case days == 0:
-			return "in " + span(d), Today
-		case d >= 24*time.Hour:
-			return "Tomorrow", Later
+			return "in " + subscription.Span(d), Today
 		}
-		return "in " + span(d), Later
+		return "in " + subscription.Span(d), Later
 	}
 	switch {
 	case days < -1:

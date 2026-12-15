@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +23,7 @@ const subscriptionCompactWidth float32 = 520
 const (
 	subColCost      float32 = 104
 	subColNext      float32 = 74
+	subColNextTime  float32 = 106 // a date with HH:MM
 	subColCountdown float32 = 78
 	subColStatus    float32 = 64
 	subColActions   float32 = 24
@@ -345,6 +347,7 @@ func subscriptionViewWith(rep subscription.Report, size, width float32, onAction
 	smallSize := max(size-1.5, 10.5)
 	badgeSize := max(size-2, 10)
 	compact := width > 0 && width < subscriptionCompactWidth
+	nextW := subscriptionNextWidth(rep.Items)
 	sum := summarizeSubscriptions(rep.Items)
 
 	ui.Column().Style(
@@ -464,10 +467,10 @@ func subscriptionViewWith(rep subscription.Report, size, width float32, onAction
 				s.BorderColor(s.Palette.Border),
 			).Children(func() {
 				if !compact {
-					subscriptionColumnHeader(badgeSize, onAction != nil)
+					subscriptionColumnHeader(badgeSize, nextW, onAction != nil)
 				}
 				for i, it := range rep.Items {
-					subscriptionItemRow(it, i > 0 || !compact, compact, rowSize, smallSize, badgeSize, onAction, rem, hover)
+					subscriptionItemRow(it, i > 0 || !compact, compact, nextW, rowSize, smallSize, badgeSize, onAction, rem, hover)
 				}
 			})
 		} else if len(rep.Errors) == 0 {
@@ -486,7 +489,15 @@ func subscriptionViewWith(rep subscription.Report, size, width float32, onAction
 	})
 }
 
-func subscriptionColumnHeader(size float32, showActions bool) {
+// subscriptionNextWidth fits the Next column to the widest date.
+func subscriptionNextWidth(items []subscription.Item) float32 {
+	if slices.ContainsFunc(items, func(it subscription.Item) bool { return it.Timed }) {
+		return subColNextTime
+	}
+	return subColNext
+}
+
+func subscriptionColumnHeader(size, nextW float32, showActions bool) {
 	colHead := s.Of(s.FontSize(size), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 	ui.Row().Style(
 		s.Width(s.Fill), s.Padding(5, 10), s.Align(s.Center), s.Gap(8),
@@ -494,7 +505,7 @@ func subscriptionColumnHeader(size float32, showActions bool) {
 	).Children(func() {
 		ui.Text("Name").Style(colHead, s.Grow(1), s.MinWidth(0))
 		ui.Text("Cost").Style(colHead, s.Width(subColCost), s.TextAlign(s.End), s.NoShrink(true))
-		ui.Text("Next").Style(colHead, s.Width(subColNext), s.NoShrink(true))
+		ui.Text("Next").Style(colHead, s.Width(nextW), s.NoShrink(true))
 		ui.Text("Countdown").Style(colHead, s.Width(subColCountdown), s.NoShrink(true))
 		ui.Text("Status").Style(colHead, s.Width(subColStatus), s.NoShrink(true))
 		if showActions {
@@ -528,7 +539,7 @@ func subscriptionTotalChip(tot subscription.Total, rowSize, smallSize, badgeSize
 	})
 }
 
-func subscriptionItemRow(it subscription.Item, divider, compact bool, rowSize, smallSize, badgeSize float32, onAction func(string, subscription.Item), rem subscriptionReminders, hover *subscriptionHover) {
+func subscriptionItemRow(it subscription.Item, divider, compact bool, nextW, rowSize, smallSize, badgeSize float32, onAction func(string, subscription.Item), rem subscriptionReminders, hover *subscriptionHover) {
 	inactive := it.Status == "paused" || it.Status == "cancelled"
 	nameColor, costColor := s.Palette.Text, s.Palette.Text
 	if inactive {
@@ -623,7 +634,7 @@ func subscriptionItemRow(it subscription.Item, divider, compact bool, rowSize, s
 			s.FontFeatures("tnum"), s.TextColor(costColor), s.SingleLine(true), s.Ellipsis("…"), s.NoShrink(true),
 		)
 		ui.Text(dateText).Style(
-			s.Width(subColNext), s.FontSize(smallSize), s.FontFeatures("tnum"),
+			s.Width(nextW), s.FontSize(smallSize), s.FontFeatures("tnum"),
 			s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true),
 		)
 		ui.Row().Style(s.Width(subColCountdown), s.Align(s.Center), s.NoShrink(true)).Children(func() {

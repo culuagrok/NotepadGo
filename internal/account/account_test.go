@@ -45,6 +45,39 @@ func TestParseErrorsAndExtraColumns(t *testing.T) {
 	}
 }
 
+func TestTimed(t *testing.T) {
+	table := "| Site | Account | Last access | Expires after |\n| --- | --- | --- | --- |\n" +
+		"| a.com | me | 2026-09-19 11:00 | 90 |\n" +
+		"| b.com | me | 2026/09/19 | 90 |\n" +
+		"| c.com | me | 2026-09-14 06:30 | 90 |\n" +
+		"| d.com | me | 2026-09-19 25:00 | 90 |\n"
+	now := time.Date(2026, 12, 15, 15, 0, 0, 0, time.Local)
+	rep := Parse(table, now)
+	if len(rep.Errors) != 1 || len(rep.Items) != 3 {
+		t.Fatalf("report: %+v", rep)
+	}
+	var got []string
+	for _, it := range rep.Items {
+		got = append(got, it.Site+" "+it.Expires+" "+it.Countdown)
+	}
+	want := "c.com 2026-12-13 06:30 Expired 2d 8h ago|b.com 2026/12/18 3 days left|a.com 2026-12-18 11:00 2d 20h left"
+	if strings.Join(got, "|") != want {
+		t.Fatalf("got  %s\nwant %s", strings.Join(got, "|"), want)
+	}
+	a := rep.Items[2]
+	if a.Left != 3 || !a.Timed || RemindDays(a, time.Date(2026, 12, 18, 10, 0, 0, 0, time.Local)) != 1 ||
+		RemindDays(a, time.Date(2026, 12, 18, 11, 0, 0, 0, time.Local)) != 0 {
+		t.Fatalf("timed: %+v", a)
+	}
+	next := Accessed(a, now)
+	if next.LastAccess != "2026-12-15 15:00" || next.Expires != "2027-03-15 15:00" || next.Countdown != "90d 0h left" {
+		t.Fatalf("accessed: %+v", next)
+	}
+	if b := Accessed(rep.Items[1], now); b.LastAccess != "2026/12/15" || b.Countdown != "90 days left" {
+		t.Fatalf("accessed date: %+v", b)
+	}
+}
+
 func TestStatus(t *testing.T) {
 	for left, want := range map[int]string{-5: "Expired 5 days ago", -1: "Expired yesterday", 0: "Expires today", 1: "1 day left", 9: "9 days left"} {
 		if got := Status(left); got != want {

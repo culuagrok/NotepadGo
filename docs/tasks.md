@@ -34,9 +34,9 @@ Rows with invalid data show a warning and are left out.
 
 Open tasks are sorted by due date, with undated tasks last.
 
-- A red badge means overdue, such as **Overdue 1 day** or **Overdue 2h 10m**.
+- A red badge means overdue, such as **Overdue 1 day**, or **Overdue 2h 10m** for a task with a time.
 - An amber badge means due today: **Today**, or **in 3h 05m** for a task with a time.
-- A blue badge means later: **Tomorrow**, **in 5 days**, or **in 20h 15m**.
+- A blue badge means later: **Tomorrow** or **in 5 days**. A task with a time counts down in days and hours, such as **in 2d 20h** for `2026-12-18 11:00` on 2026-12-15 at 15:00.
 
 The card updates every minute.
 

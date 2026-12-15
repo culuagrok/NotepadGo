@@ -63,9 +63,11 @@ func Paid(it Item) (Item, error) {
 	out := it
 	out.Cycle = cycle
 	out.Status = "active"
-	out.Next = advanced.Format(time.DateOnly)
+	_, hour, minute, timed, _ := SplitClock(it.Next)
+	out.Next = advanced.Format(time.DateOnly) + FormatClock(hour, minute, timed)
 	out.Anchor = anchor
 	out.Countdown = ""
 	out.Days = 0
+	out.At = time.Time{}
 	return out, nil
 }

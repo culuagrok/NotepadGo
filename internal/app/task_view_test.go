@@ -145,7 +145,7 @@ func TestTaskTrackerAddAndEdit(t *testing.T) {
 	if text := n.code.Buffer.String(); !strings.Contains(text, "| Renew passport | 2027-01-05 10:00 |  |\n\nend") {
 		t.Fatalf("add: %q", text)
 	}
-	if !tt.HasText("Tue, Jan 5, 2027 10:00") || !tt.HasText("in 21 days") {
+	if !tt.HasText("Tue, Jan 5, 2027 10:00") || !tt.HasText("in 21d 0h") {
 		t.Fatalf("new task missing: %q", tt.Texts())
 	}
 	snapshot(t, tt, "NOTEPAD_TASK_WIDE_SNAPSHOT")

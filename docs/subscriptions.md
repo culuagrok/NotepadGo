@@ -28,7 +28,7 @@ Music and Storage cost an average of **19.99 USD per month** or **239.88 USD per
 - Put `<!-- subscriptions -->` on its own line before each tracker. Only blank lines may separate it from the table. Each tracker has independent totals.
 - Use the six headings shown above. Enter a nonnegative price per billing cycle (up to 32 characters) with a decimal point if needed, and a three-letter currency code such as USD or VND.
 - Use `weekly`, `monthly`, `quarterly`, `yearly`, or `free` for the cycle. Enter 0 for a free service. Estimates use 52 weeks, 12 months, or 4 quarters per year.
-- Enter the next renewal or trial end as `YYYY-MM-DD`. The date can be blank for free, paused, or cancelled services.
+- Enter the next renewal or trial end as `YYYY-MM-DD`, optionally followed by a 24-hour time such as `2027-01-01 09:00`. With a time, the countdown shows days and hours, such as **In 2d 20h** or **5h 30m overdue**, and **Mark as paid** keeps the time. The date can be blank for free, paused, or cancelled services.
 - Use `active`, `trial`, `paused`, or `cancelled`. Only active services contribute to the totals.
 - After paying, choose **Mark as paid** or edit **Next** directly. The countdown follows your local calendar. It leaves overdue dates in place until you update them.
 
@@ -65,7 +65,7 @@ For example, a 120 USD annual plan averages 10 USD per month in **Costs**. **For
 
 Reminders start **off**. Click the bell beside **+ Add** or open **Preferences → General → Reminders**. Choose **1 day**, **3 days** or **7 days** before the date. This single choice applies to all open trackers, including background tabs and sticky notes, and also turns on [account](accounts.md#reminders) and [task](tasks.md#reminders) reminders.
 
-- The app checks once a minute while running. It sends one reminder in the selected window and another on the due date, using your local calendar. If the app missed the date, it sends one overdue reminder when it next sees the row.
+- The app checks once a minute while running. It sends one reminder in the selected window and another on the due date, using your local calendar. A date with a time gets its due-date reminder at that time. If the app missed the date, it sends one overdue reminder when it next sees the row.
 - Active paid cycles and trials with an end date qualify. Paused, cancelled, invalid and active free rows are skipped. Desktop alerts can show service names and dates. Click an alert to open its note.
 - Open **…** on a service to **Snooze 1 hour** or **Snooze 1 day**. The menu shows when the reminder will return and offers **Clear snooze**. A snooze can also request a one-time reminder before the normal window.
 - The local session remembers snoozes and delivered alerts. The Markdown stays unchanged. Changing a service name, date or file path starts a separate reminder history for that entry.

@@ -62,16 +62,20 @@ func TestParse(t *testing.T) {
 	if l, _ := Left(call, at(2026, 12, 16, 20, 45)); l != "Overdue 1d 1h" {
 		t.Fatal(l)
 	}
-	if l, _ := Left(call, at(2026, 12, 17, 8, 0)); l != "Overdue 2 days" {
+	if l, _ := Left(call, at(2026, 12, 17, 8, 0)); l != "Overdue 1d 12h" {
 		t.Fatal(l)
 	}
 	if l, _ := Left(call, at(2026, 12, 14, 20, 0)); l != "in 23h 30m" {
 		t.Fatal(l)
 	}
-	if l, _ := Left(call, at(2026, 12, 14, 9, 0)); l != "Tomorrow" {
+	if l, _ := Left(call, at(2026, 12, 14, 9, 0)); l != "in 1d 10h" {
 		t.Fatal(l)
 	}
-	if l, _ := Left(call, at(2026, 12, 13, 20, 0)); l != "in 2 days" {
+	if l, _ := Left(call, at(2026, 12, 13, 20, 0)); l != "in 1d 23h" {
+		t.Fatal(l)
+	}
+	trip := Item{At: at(2026, 12, 18, 11, 0), Timed: true}
+	if l, lv := Left(trip, at(2026, 12, 15, 15, 0)); l != "in 2d 20h" || lv != Later {
 		t.Fatal(l)
 	}
 	if !RemindAt(rep.Items[2]).Equal(at(2026, 12, 20, 9, 0)) || !RemindAt(call).Equal(at(2026, 12, 15, 19, 30)) {

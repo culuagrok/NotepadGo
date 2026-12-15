@@ -3,6 +3,7 @@ package app
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -69,8 +70,8 @@ func (d *accountDialog) mount() {
 			d.err.Set("Enter a site, such as https://filen.io.")
 			return
 		}
-		if _, _, ok := account.ParseDate(it.LastAccess); !ok {
-			d.err.Set("Enter the last access as YYYY-MM-DD.")
+		if _, _, _, ok := account.ParseAccess(it.LastAccess, time.Local); !ok {
+			d.err.Set("Enter the last access as YYYY-MM-DD, optionally with a time: YYYY-MM-DD HH:MM.")
 			return
 		}
 		if d.save != nil {
