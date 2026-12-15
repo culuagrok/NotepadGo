@@ -28,6 +28,7 @@ NotepadGo updates itself. It checks for a new version in the background and asks
 - **Markdown live preview** (Ctrl+Shift+V) renders tables, pictures, checkboxes, Mermaid diagrams (drawn by [Pele](https://pele.run)) and LaTeX math (`$x^2$`, `\(…\)`, and `$$…$$` or `\[…\]` blocks, drawn by [MathJax](https://www.mathjax.org)) in place, with no browser or network. Move the caret to a line to edit its Markdown. Use the **Outline** (Ctrl+Shift+O) to jump between headings.
 - **[Subscription tracker](docs/subscriptions.md)** shows upcoming renewals and monthly and yearly costs by currency in a Markdown note. Run **Insert Subscription Tracker** from the command palette to start. Use the bell for optional renewal and trial reminders. The chart shows spending by service and a 12-month forecast.
 - **[Peak hours](docs/peak-hours.md)** shows the current rate, a compact timeline and when the rate changes, in your local time, for schedules written in UTC or any fixed offset such as UTC+8. Run **Insert Peak Hours** to add an editable weekday schedule to a Markdown file or sticky note.
+- **[Account tracker](docs/accounts.md)** shows when accounts that close after days without a sign-in expire, sorted by days left. Run **Insert Account Tracker**, then use **Mark accessed today** after you sign in.
 - **Encodings and line endings**: detected when a file opens, and changeable from the File menu.
 
 ### Command palette and Quick Open

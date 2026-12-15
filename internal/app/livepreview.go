@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 
+	"notepad/internal/account"
 	"notepad/internal/subscription"
 )
 
@@ -310,6 +311,24 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 					}
 					inPlaceBlock(first, tableLast, subscriptionHeight(rep, size, width), "Subscriptions", false, func() {
 						subscriptionView(rep, size, width, onAction, rem, hover)
+					})
+				}
+			} else if next, warn := accountTable(d, bl); next != nil {
+				skip = next.Next
+				tableLast := lastLine(next)
+				if !touched(first, tableLast) {
+					if subNow.IsZero() {
+						subNow = ui.Current().Now().Local()
+						watchSubscriptionDay(subNow, n.touchView)
+					}
+					rep := account.FromTable(d, bl.Next, subNow)
+					tableStart := lineStart(lineOf(next.Start))
+					tableEnd := lineStart(tableLast) + len(b.Line(tableLast))
+					onAction := func(action string, it account.Item) {
+						n.accountAction(tableStart, tableEnd, version, action, it)
+					}
+					inPlaceBlock(first, tableLast, accountHeight(rep, size, width), "Accounts", false, func() {
+						accountView(rep, warn, size, width, onAction, hover)
 					})
 				}
 			}

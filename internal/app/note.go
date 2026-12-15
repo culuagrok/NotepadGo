@@ -57,6 +57,7 @@ type note struct {
 	backgrounds      backgroundSet
 
 	subDialog   *subscriptionDialog
+	accDialog   *accountDialog
 	preview     bool               // the Markdown live preview shows
 	peakDetails bool               // peak-hours cards show their schedule, not only the rate
 	md          markdown.Options   // how the live preview draws tables and pictures

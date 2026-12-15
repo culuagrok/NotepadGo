@@ -244,6 +244,16 @@ func (w *workspace) collectCommands(openFiles, openFonts func(), ctx *ui.Context
 			"markdown off-peak pricing discount schedule time zone UTC GMT local", ui.KeyShortcut{}, func() {
 				w.active().insertMarkdownBlock(peakHoursSample)
 			})
+		a.add("edit.insertAccountTracker", "Insert Account Tracker", "Markdown · Track accounts that expire without a sign-in",
+			"markdown table accounts login inactive expire expiry cloud storage tracker template", ui.KeyShortcut{}, func() {
+				if n := w.active(); n.canInsertMarkdownBlock() {
+					now := time.Now()
+					if ctx != nil {
+						now = ctx.Now().Local()
+					}
+					n.insertMarkdownBlock(accountTrackerSample(now))
+				}
+			})
 		a.add("edit.insertSubscriptionTracker", "Insert Subscription Tracker", "Markdown · Insert a sample subscription table",
 			"markdown table subscriptions billing recurring tracker template", ui.KeyShortcut{}, func() {
 				if n := w.active(); n.canInsertMarkdownBlock() {
