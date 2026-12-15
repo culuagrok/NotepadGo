@@ -79,6 +79,39 @@ func TestParsePeakHours(t *testing.T) {
 	}
 }
 
+func TestPeakHoursTitle(t *testing.T) {
+	const src = "Title: DeepSeek API\nMon-Fri UTC: 01:00-04:00\nOff-peak: 50%\nHolidays: none"
+	schedule, ok := parsePeakHours(src)
+	if !ok || schedule.title != "DeepSeek API" {
+		t.Fatalf("title: %+v", schedule)
+	}
+	if schedule, ok := parsePeakHours(strings.Replace(src, "DeepSeek API", "Chat: v3", 1)); !ok || schedule.title != "Chat: v3" {
+		t.Fatalf("title with a colon: %+v", schedule)
+	}
+	if _, ok := parsePeakHours(src + "\ntitle: Other"); ok {
+		t.Error("accepted two titles")
+	}
+	if _, ok := parsePeakHours("Title: Only\nOff-peak: 50%\nHolidays: none"); ok {
+		t.Error("accepted a title in place of the schedule")
+	}
+	defer func(old *time.Location) { peakLocal = old }(peakLocal)
+	peakLocal = time.UTC
+	n := testNote(t, filepath.Join(t.TempDir(), "rates.md"), "\n```peak-hours\n"+src+"\n```\n\n")
+	w := newGroup(nil).newWorkspace().noteWith(n)
+	tt := ui.NewTesterWith(w.view, 340, 300, ui.TesterOptions{Now: time.Date(2026, 12, 15, 2, 0, 0, 0, time.UTC)})
+	defer tt.Close()
+	tt.Frame()
+	tt.Frame()
+	for _, want := range []string{"DeepSeek API", "Peak 100%", "until 04:00 · 2h 00m"} {
+		if !tt.HasText(want) {
+			t.Errorf("missing %q in %q", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("Show schedule"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestParsePeakZone(t *testing.T) {
 	for in, want := range map[string]int{
 		"UTC": 0, "gmt": 0, "UTC+8": 8 * 3600, "GMT+7": 7 * 3600, "UTC-05:00": -5 * 3600,
@@ -154,10 +187,47 @@ func TestPeakHoursLocalCard(t *testing.T) {
 	defer tt.Close()
 	tt.Frame()
 	tt.Frame()
-	for _, want := range []string{"Peak · 100%", "Tue 07:37 UTC+7", "Off-peak at 09:00 local · in 1h 23m",
-		"Peak 00:00–03:00 · 05:00–09:00 local", "Schedule Mon–Fri UTC+8  01:00–04:00 · 06:00–10:00"} {
-		if !tt.HasText(want) {
+	has := func(want string) bool {
+		t.Helper()
+		return tt.HasText(want)
+	}
+	if !has("Peak 100%") || !has("until 09:00 · 1h 23m") || has("Schedule") {
+		t.Fatalf("compact card: %q", tt.Texts())
+	}
+	if err := tt.Click("Show schedule"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	for _, want := range []string{"Peak 00:00–03:00 · 05:00–09:00 (UTC+7)",
+		"Schedule Mon–Fri 01:00–04:00 · 06:00–10:00 (UTC+8)", "Weekends and CN holidays · 50% price"} {
+		if !has(want) {
 			t.Errorf("missing %q in %q", want, tt.Texts())
+		}
+	}
+	if len(n.code.Blocks()) != 1 || n.edited {
+		t.Fatal("toggling details revealed or changed the source")
+	}
+	if err := tt.Click("Hide schedule"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if has("Schedule Mon–Fri") {
+		t.Fatal("details still shown")
+	}
+}
+
+func TestPeakUntil(t *testing.T) {
+	now := time.Date(2026, 12, 18, 10, 0, 30, 0, time.UTC) // Friday
+	for next, want := range map[time.Time]string{
+		now.Add(16 * time.Minute):                     "until 10:16 · 16m",
+		now.Add(2 * time.Hour):                        "until 12:00 · 2h 00m",
+		time.Date(2026, 12, 21, 1, 0, 0, 0, time.UTC): "until Mon 01:00 · 2d 15h",
+		time.Date(2027, 1, 4, 1, 0, 0, 0, time.UTC):   "until Jan 4 01:00 · 16d 15h",
+	} {
+		if got := peakUntil(now, next); got != want {
+			t.Errorf("got %q, want %q", got, want)
 		}
 	}
 }
@@ -179,14 +249,13 @@ func TestPeakHoursLivePreview(t *testing.T) {
 			t.Fatalf("missing %q in %q", want, tt.Texts())
 		}
 	}
-	check("Peak · 100%")
-	check("Peak Mon–Fri UTC  01:00–04:00 · 06:00–10:00")
+	check("Peak 100%")
+	check("until 04:00 · 1m")
 	tt.Advance(2 * time.Second)
 	tt.Frame()
-	check("Off-peak · 50%")
-	check("04:00 UTC")
-	check("in 2h 00m")
-	if badge, ok := tt.Find("Off-peak · 50%"); !ok || badge.W < 50 || badge.H > 40 {
+	check("Off-peak 50%")
+	check("until 06:00 · 2h 00m")
+	if badge, ok := tt.Find("Off-peak 50%"); !ok || badge.W < 50 || badge.H > 40 {
 		t.Fatalf("rate badge did not fit the sticky note: %+v", badge)
 	}
 	if path := os.Getenv("NOTEPAD_PEAK_SNAPSHOT"); path != "" {
@@ -215,7 +284,7 @@ func TestPeakHoursLivePreview(t *testing.T) {
 	n.code.Refresh()
 	tt.Frame()
 	tt.Frame()
-	check("Peak · 100%")
+	check("Peak 100%")
 	if n.edited || n.code.Buffer.String() != "# Rates\n\n"+peakHoursSample+"\n\n" {
 		t.Fatal("clock changed Markdown")
 	}

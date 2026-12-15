@@ -15,6 +15,7 @@ const peakHoursSample = "```peak-hours\n" +
 type peakWindow struct{ start, end time.Duration }
 
 type peakSchedule struct {
+	title   string         // optional name, such as the service it prices
 	zone    *time.Location // fixed offset the windows and days are written in
 	windows []peakWindow
 	percent int
@@ -108,6 +109,10 @@ func parsePeakHours(src string) (peakSchedule, bool) {
 			return peakSchedule{}, false
 		}
 		fields[key] = strings.TrimSpace(value)
+	}
+	if title, ok := fields["title"]; ok {
+		schedule.title = title
+		delete(fields, "title")
 	}
 	if len(fields) != 3 {
 		return peakSchedule{}, false

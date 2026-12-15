@@ -329,8 +329,15 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 						delay := peakNow.Truncate(time.Minute).Add(time.Minute).Sub(peakNow)
 						ui.OnCleanup(ui.Current().After(delay, n.touchView))
 					}
-					inPlace(first, last, 11*size, "Peak hours", func() {
-						peakHoursCard(schedule, peakNow, size)
+					label := "Peak hours"
+					if schedule.title != "" {
+						label = schedule.title + " peak hours"
+					}
+					inPlaceBlock(first, last, peakHoursHeight(size, n.peakDetails, schedule.title != ""), label, false, func() {
+						peakHoursCard(schedule, peakNow, size, n.peakDetails, func() {
+							n.peakDetails = !n.peakDetails
+							n.touchView()
+						})
 					})
 					continue
 				}

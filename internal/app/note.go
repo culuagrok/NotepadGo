@@ -56,12 +56,13 @@ type note struct {
 	movingBackground bool      // drag the background instead of selecting text
 	backgrounds      backgroundSet
 
-	subDialog *subscriptionDialog
-	preview   bool               // the Markdown live preview shows
-	md        markdown.Options   // how the live preview draws tables and pictures
-	mdDoc     *parser.Document   // the text parsed, for the live preview
-	post      func(func())       // runs a function on the main thread, once the editor shows
-	width     ui.Reader[ui.Size] // the size of the editor, as last laid out
+	subDialog   *subscriptionDialog
+	preview     bool               // the Markdown live preview shows
+	peakDetails bool               // peak-hours cards show their schedule, not only the rate
+	md          markdown.Options   // how the live preview draws tables and pictures
+	mdDoc       *parser.Document   // the text parsed, for the live preview
+	post        func(func())       // runs a function on the main thread, once the editor shows
+	width       ui.Reader[ui.Size] // the size of the editor, as last laid out
 
 	// The editor shows in one window at a time, its state bound to the
 	// window it was made in: a window that comes to show n while another
