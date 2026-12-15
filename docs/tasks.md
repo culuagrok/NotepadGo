@@ -32,6 +32,10 @@ Rows with invalid data show a warning and are left out.
 
 ## Time left and colors
 
+![Task, account and subscription trackers with times in their dates, counting down “in 2d 20h”, “2d 20h left” and “In 2d 20h”](timed-countdowns.png)
+
+Add a time to a date to count down to the minute. The same works for an [account's last access](accounts.md#columns) and a [subscription's next date](subscriptions.md#editing-a-tracker).
+
 Open tasks are sorted by due date, with undated tasks last.
 
 - A red badge means overdue, such as **Overdue 1 day**, or **Overdue 2h 10m** for a task with a time.

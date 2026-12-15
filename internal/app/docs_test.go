@@ -307,4 +307,41 @@ IMG_006,An Bang Beach,Last light`)
 	}
 	save("search", find)
 	find.Close()
+
+	// A time after a tracker date counts down in days and hours.
+	const trackers = "\n# Countdowns to the minute\n\n" +
+		"Add a time after any tracker date, such as `2026-12-18 11:00`, and the badge counts down in days and hours.\n\n" +
+		"<!-- tasks -->\n\n" +
+		"| Task | Due | Repeat | Done |\n| --- | --- | --- | --- |\n" +
+		"| Flight to Da Nang | 2026-12-18 11:00 | | |\n" +
+		"| Team standup | 2026-12-16 09:30 | weekdays | |\n" +
+		"| Submit report | 2026-12-15 12:00 | | |\n" +
+		"| Pay rent | 2026-12-20 | monthly | |\n\n" +
+		"<!-- accounts -->\n\n" +
+		"| Site | Account | Last access | Expires after |\n| --- | --- | --- | --- |\n" +
+		"| https://filen.io | name@example.com | 2026-09-19 11:00 | 90 |\n" +
+		"| degoo.com | other@example.com | 2026-10-01 | 90 |\n\n" +
+		"<!-- subscriptions -->\n\n" +
+		"| Name | Price | Currency | Cycle | Next | Status |\n| --- | --- | --- | --- | --- | --- |\n" +
+		"| Music | 9.99 | USD | monthly | 2026-12-18 11:00 | active |\n" +
+		"| Storage | 120 | USD | yearly | 2027-01-03 | active |\n"
+	timed := newGroup(nil).newWorkspace()
+	tab(timed, "trackers.md", trackers)
+	lookID.Set("light")
+	notepad = timed.group()
+	clock := ui.NewTesterWith(timed.view, 920, 860, ui.TesterOptions{Now: time.Date(2026, 12, 15, 14, 59, 0, 0, time.Local)})
+	clock.SetScale(scale)
+	clock.Frame()
+	clock.Frame()
+	if err := clock.Click("Hide outline"); err != nil {
+		t.Fatal(err)
+	}
+	clock.SetFocused(false)
+	clock.Frame()
+	clock.Frame()
+	if !clock.HasText("in 2d 20h") || !clock.HasText("2d 20h left") || !clock.HasText("In 2d 20h") {
+		t.Fatal("missing timed countdowns")
+	}
+	save("timed-countdowns", clock)
+	clock.Close()
 }

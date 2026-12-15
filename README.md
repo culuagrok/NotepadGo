@@ -30,6 +30,8 @@ NotepadGo updates itself. It checks for a new version in the background and asks
 - **[Peak hours](docs/peak-hours.md)** shows the current rate, a compact timeline and when the rate changes, in your local time, for schedules written in UTC or any fixed offset such as UTC+8. Run **Insert Peak Hours** to add an editable weekday schedule to a Markdown file or sticky note.
 - **[Account tracker](docs/accounts.md)** shows when accounts that close after days without a sign-in expire, sorted by days left. Run **Insert Account Tracker**, then use **Mark accessed today** after you sign in. Use the bell for reminders before an account expires.
 - **[Task tracker](docs/tasks.md)** is a to-do list with due dates, times, repeats and the time left for each task. Run **Insert Task Tracker**, check tasks off with their circle, and use the bell for alerts when tasks are due.
+- **Countdowns to the minute**: add a time after any tracker date, such as `2026-12-18 11:00`, and the badge counts down in days and hours, such as **2d 20h left**. The reminder on the day comes at that time.
+  [![Task, account and subscription trackers with times in their dates, counting down “in 2d 20h”, “2d 20h left” and “In 2d 20h”](docs/timed-countdowns.png)](docs/timed-countdowns.png)
 - **Encodings and line endings**: detected when a file opens, and changeable from the File menu.
 
 ### Command palette and Quick Open
