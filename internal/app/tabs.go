@@ -27,7 +27,8 @@ type workspace struct {
 	chordState pendingKeys
 	win        *mygo.Window // nil in tests
 	notes      []*note
-	cur        int // the index of the tab shown
+	cur        int  // the index of the tab shown
+	checking   bool // checkDisk looks at the files of the tabs
 
 	shown  *note // the tab the window last showed
 	reveal bool  // scroll the tab shown into view
@@ -339,7 +340,7 @@ func (w *workspace) save(n *note, mode saveMode, done func(ok bool)) {
 		return
 	}
 	n.saving = true
-	snap, path, st, conflict, name := n.content(), n.path, n.stamp, n.conflict, n.title()
+	snap, path, st, conflict, name, enc := n.content(), n.path, n.stamp, n.conflict, n.title(), n.saved.Encoding
 	go func() {
 		target := path
 		if mode == saveAs || target == "" {
@@ -349,6 +350,31 @@ func (w *workspace) save(n *note, mode saveMode, done func(ok bool)) {
 				return
 			}
 		} else if mode != saveAnyway && (conflict || textfile.ChangedOnDisk(target, st)) {
+			// Another program changed the file: merge its changes, and
+			// save the result when none clash.
+			if f, fst, err := textfile.Load(target, enc); err == nil {
+				w.later(func() {
+					n.saving = false
+					if n.path != path {
+						finish(false)
+						return
+					}
+					if !n.takeDisk(f, fst) {
+						w.askClash(n, done)
+						return
+					}
+					w.save(n, mode, func(ok bool) {
+						if ok {
+							n.notice = mergedSavedNotice
+							n.touchView()
+						}
+						if done != nil {
+							done(ok)
+						}
+					})
+				})
+				return
+			}
 			switch w.askOverwrite(name) {
 			case 0: // Overwrite
 			case 1: // Revert
@@ -379,6 +405,7 @@ func (w *workspace) save(n *note, mode saveMode, done func(ok bool)) {
 			n.saving = false
 			n.path = target
 			n.saved, n.stamp, n.conflict, n.missing = snap, newSt, false, false
+			n.disk, n.diskStamp, n.baseLost, n.notice = textfile.File{}, textfile.Stamp{}, false, ""
 			n.changed() // what was typed while it saved stays edited
 			if done != nil {
 				done(true)
@@ -523,49 +550,23 @@ func (w *workspace) remove(n *note) {
 }
 
 // checkDisk looks at the files of the tabs, as the window comes to the
-// front: one another program changed is read again, unless it has unsaved
-// changes, which puts it in conflict.
+// front and every watchInterval: one another program changed is read
+// again, or merged with the tab's unsaved changes (applyDisk).
 func (w *workspace) checkDisk() {
-	type probe struct {
-		n      *note
-		path   string
-		st     textfile.Stamp
-		edited bool
-		enc    string
+	if w.checking {
+		return
 	}
-	var probes []probe
-	for _, n := range w.notes {
-		if n.path != "" && !n.saving {
-			probes = append(probes, probe{n, n.path, n.stamp, n.edited, n.saved.Encoding})
-		}
+	probes := w.diskProbes()
+	if len(probes) == 0 {
+		return
 	}
+	w.checking = true
 	go func() {
-		for _, p := range probes {
-			info, err := os.Stat(p.path)
-			gone := errors.Is(err, fs.ErrNotExist)
-			changed := err == nil && textfile.StampOf(info) != p.st
-			var f textfile.File
-			var st textfile.Stamp
-			var rerr error
-			if changed && !p.edited {
-				f, st, rerr = textfile.Load(p.path, p.enc)
-			}
-			w.later(func() {
-				n := p.n
-				if n.path != p.path || n.stamp != p.st || n.saving {
-					return // it changed meanwhile
-				}
-				n.missing = gone
-				switch {
-				case !changed:
-				case n.edited:
-					n.conflict = true
-				case !p.edited && rerr == nil:
-					n.load(f, st)
-					n.changed()
-				}
-			})
-		}
+		probes := probeDisk(probes)
+		w.later(func() {
+			w.checking = false
+			w.applyDisk(probes)
+		})
 	}()
 }
 

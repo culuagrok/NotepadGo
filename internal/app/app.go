@@ -192,6 +192,7 @@ func start() {
 	}
 	g.focus(t)
 	g.startReminders()
+	g.watchFiles()
 	mygo.App.OnSecondInstance(func(args []string, wd string) {
 		if testBuild && slices.Contains(args, quitFlag) {
 			mygo.App.Quit()

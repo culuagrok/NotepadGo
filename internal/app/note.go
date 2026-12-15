@@ -37,13 +37,17 @@ type note struct {
 	lineEnding string // the line ending it is saved with, an id of textfile.LineEndings
 	rev        uint64 // counts changes of text, for the session's backups
 
-	saved    textfile.File  // what the file has, as last read or written
-	stamp    textfile.Stamp // the file's, as last read or written
-	edited   bool           // the content differs from saved
-	conflict bool           // another program changed the file while it had unsaved changes
-	missing  bool           // the file was deleted
-	closing  bool           // asking whether to save before the tab closes
-	saving   bool           // a save is under way
+	saved     textfile.File  // what the file has, as last read or written
+	stamp     textfile.Stamp // the file's, as last read or written
+	edited    bool           // the content differs from saved
+	conflict  bool           // another program changed the file in a way that clashes with the unsaved changes
+	disk      textfile.File  // in conflict: the file as the other program left it
+	diskStamp textfile.Stamp // and its stamp
+	baseLost  bool           // in conflict: what the file had before both changes is not known, as after a restart
+	notice    string         // what a merge with the file did, shown over the text until saved or dismissed
+	missing   bool           // the file was deleted
+	closing   bool           // asking whether to save before the tab closes
+	saving    bool           // a save is under way
 
 	code   *editor.State
 	chordK bool   // Ctrl+K was pressed: the next key ends a chord
@@ -134,7 +138,8 @@ func (n *note) load(f textfile.File, st textfile.Stamp) {
 	n.setText(f.Text)
 	n.encoding, n.lineEnding = f.Encoding, f.EOL
 	n.saved, n.stamp = f, st
-	n.conflict, n.missing = false, false
+	n.conflict, n.missing, n.baseLost, n.notice = false, false, false, ""
+	n.disk, n.diskStamp = textfile.File{}, textfile.Stamp{}
 	n.updateEdited()
 }
 
@@ -189,16 +194,37 @@ func (n *note) togglePreview() {
 func (n *note) view() {
 	ui.Show(func() bool { n.ver.Get(); return n.conflict }, func() {
 		ui.Row().Style(s.Padding(10), s.Gap(8), s.Background(s.Palette.Warning.Alpha(0.15))).Children(func() {
-			ui.Text("Another program changed this file. Save to keep your version, or revert.").Style(s.Grow(1))
-			ui.Button("Revert").OnClick(func() {
+			ui.Text(func() string {
+				n.ver.Get()
+				if n.baseLost {
+					return "Another program changed this file since your unsaved changes were kept. Merge marks where the two differ."
+				}
+				return "Another program changed this file, and some of its changes clash with yours. Merge marks the parts that clash."
+			}).Style(s.Grow(1))
+			ui.Button("Revert").Tooltip("Drop your changes and take the file's").OnClick(func() {
 				if n.ws != nil {
 					n.ws.revertNow(n)
 				}
 			})
-			ui.PrimaryButton("Save").OnClick(func() {
+			ui.Button("Save As…").Tooltip("Save your version as another file").OnClick(func() {
+				if n.ws != nil {
+					n.ws.save(n, saveAs, nil)
+				}
+			})
+			ui.Button("Keep Mine").Tooltip("Overwrite the file with your version").OnClick(func() {
 				if n.ws != nil {
 					n.ws.save(n, saveAnyway, nil)
 				}
+			})
+			ui.PrimaryButton("Merge").Tooltip("Merge the file's changes into yours, marking the parts that clash").OnClick(n.mergeMarked)
+		})
+	})
+	ui.Show(func() bool { n.ver.Get(); return n.notice != "" && !n.conflict }, func() {
+		ui.Row().Style(s.Padding(10), s.Gap(8), s.Background(s.Palette.Accent.Alpha(0.12))).Children(func() {
+			ui.Text(func() string { n.ver.Get(); return n.notice }).Style(s.Grow(1))
+			ui.Button("OK").Tooltip("Hide this notice").OnClick(func() {
+				n.notice = ""
+				n.touchView()
 			})
 		})
 	})

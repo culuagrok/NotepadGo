@@ -491,7 +491,11 @@ func (w *workspace) restoreTab(t sessionTab) *note {
 		switch {
 		case err == nil:
 			n = newNote(t.Path, f, st)
-			n.conflict = hasText && st != t.Stamp
+			if hasText && st != t.Stamp {
+				// What the file had when the changes were kept is gone:
+				// Merge can only mark where the two differ.
+				n.conflict, n.disk, n.diskStamp, n.baseLost = true, f, st, true
+			}
 		case hasText:
 			// The file is gone or can't be read: the text stays, unsaved.
 			n = newNote(t.Path, textfile.File{Encoding: textfile.EncodingByID(t.SavedEncoding).ID, EOL: textfile.LineEndingByID(t.EOL).ID}, t.Stamp)
