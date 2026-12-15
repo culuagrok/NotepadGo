@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0
+
+- Add a time to any tracker date, such as 2026-12-18 11:00: a task's due date, an account's last access or a subscription's next renewal. The badge then counts down in days and hours, such as 2d 20h left, and the reminder on the day comes at that time. Mark as paid and Mark accessed today keep the time.
+
 ## 1.4.0
 
 - Keep a to-do list in a Markdown note or sticky note with Insert Task Tracker. Give each task an optional due date and time and a repeat such as weekly or every 3 months, and the card shows what is overdue, what is due today and the time left for each task. Click the circle to check a task off: one-time tasks move under Completed, repeating tasks move to their next date.
