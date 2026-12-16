@@ -2,6 +2,9 @@ package app
 
 import (
 	"embed"
+	"image"
+	"image/color"
+	"image/draw"
 	"log"
 	"math"
 	"sync"
@@ -153,11 +156,27 @@ func (n *note) paperSheet(content func()) {
 			return s.Padding(paperTop, 6, 0, n.ws.trackedAppearance().Paper.left())
 		}))
 	// The editor's ScrollY is a layout value, not a signal. Invalidate the
-	// sheet on wheel and drag events, then read the final scroll at paint.
+	// sheet on scroll, drag, and key events, then read the final scroll at paint.
 	scroll := ui.NewSignal[uint64](0)
+	dragging := false
+	lastScrollY := math.NaN()
 	n.code.OnInput = func(ev editor.InputEvent) bool {
-		if n.paper && (ev.Kind == editor.InputScroll || ev.Kind == editor.InputPointerMove || ev.Kind == editor.InputPointerDown || ev.Kind == editor.InputKeyDown) {
-			scroll.Update(inc)
+		switch ev.Kind {
+		case editor.InputPointerDown:
+			dragging = true
+			if n.paper {
+				scroll.Update(inc)
+			}
+		case editor.InputPointerUp:
+			dragging = false
+		case editor.InputPointerMove:
+			if n.paper && (dragging || n.code.ScrollY() != lastScrollY) {
+				scroll.Update(inc)
+			}
+		case editor.InputScroll, editor.InputKeyDown:
+			if n.paper {
+				scroll.Update(inc)
+			}
 		}
 		return n.editorInput(ev)
 	}
@@ -183,8 +202,10 @@ func (n *note) paperSheet(content func()) {
 		// Match editor/view.go: each visual row is rounded to device pixels.
 		scale := p.Scale()
 		step := float32(math.Round(float64(font.Size*style.lineHeight()*scale))) / scale
+		sy := n.code.ScrollY()
+		lastScrollY = sy
 		baseline := paperTop + (step+metrics.Ascent-metrics.Descent)/2 + 1
-		baseline -= float32(math.Mod(n.code.ScrollY(), float64(step)))
+		baseline -= float32(math.Mod(sy, float64(step)))
 		style.draw(p, r, step, baseline, style.left(), img)
 	})
 	sheet.Children(func() {
@@ -256,6 +277,7 @@ func (v paperStyle) draw(p *ui.Painter, r ui.Rect, step, base, left float32, pic
 		switch v.Pattern {
 		case "blank":
 		case "dashed", "practice":
+			tile := paperDashTile(v.Strength, p.Scale())
 			for y := start; y < r.H+step; y += step {
 				at := y
 				if v.Pattern == "practice" {
@@ -264,8 +286,8 @@ func (v paperStyle) draw(p *ui.Painter, r ui.Rect, step, base, left float32, pic
 					rule(0, y-step*0.60, r.W, 1, minor)
 					at -= step * 0.30
 				}
-				for x := float32(0); x < r.W; x += 10 {
-					rule(x, at, 6, 1, major)
+				for x := float32(0); x < r.W; x += tile.w {
+					p.Image(tile.bmp, ui.Rect{X: r.X + x, Y: r.Y + at, W: tile.w, H: tile.h}, ui.FillBox)
 				}
 			}
 		case "seyes":
@@ -280,9 +302,18 @@ func (v paperStyle) draw(p *ui.Painter, r ui.Rect, step, base, left float32, pic
 			}
 		case "dots":
 			d := min(2.1, cell*0.12)
-			for y := start; y < r.H; y += cell {
-				for x := origin; x < r.W; x += cell {
-					p.Fill(ui.Rect{X: r.X + x - d/2, Y: r.Y + y - d/2, W: d, H: d}, blue.Alpha(min(1, opacity*1.45)), d/2)
+			if tile, ok := paperDotTile(cell, d, v.Strength, p.Scale()); ok {
+				for y := start - cell/2; y < r.H; y += tile.h {
+					for x := origin - cell/2; x < r.W; x += tile.w {
+						p.Image(tile.bmp, ui.Rect{X: r.X + x, Y: r.Y + y, W: tile.w, H: tile.h}, ui.FillBox)
+					}
+				}
+			} else {
+				dotCol := blue.Alpha(min(1, opacity*1.45))
+				for y := start; y < r.H; y += cell {
+					for x := origin; x < r.W; x += cell {
+						p.Fill(ui.Rect{X: r.X + x - d/2, Y: r.Y + y - d/2, W: d, H: d}, dotCol, d/2)
+					}
 				}
 			}
 		default:
@@ -301,4 +332,111 @@ func (v paperStyle) draw(p *ui.Painter, r ui.Rect, step, base, left float32, pic
 			rule(left-3, 0, 1, r.H, red.Alpha(0.28))
 		}
 	})
+}
+
+type paperTile struct {
+	bmp  *ui.Bitmap
+	w, h float32
+}
+
+type paperTileKey struct {
+	kind     uint8 // 1 = dash, 2 = dot
+	cellPx   int
+	dotQ     int
+	strength int
+	scaleQ   int
+}
+
+var paperTiles = map[paperTileKey]paperTile{}
+
+// paperDashTile returns a cached horizontal strip of 26 dashes (6 DIPs on, 4
+// off) so dashed and practice rows draw in a handful of blits instead of
+// hundreds of rectangles per line.
+func paperDashTile(strength int, scale float32) paperTile {
+	if scale <= 0 {
+		scale = 1
+	}
+	scaleQ := int(math.Round(float64(scale * 100)))
+	key := paperTileKey{kind: 1, strength: strength, scaleQ: scaleQ}
+	if t, ok := paperTiles[key]; ok {
+		return t
+	}
+	const periods = 26
+	const periodDIP = 10
+	const dashDIP = 6
+	wDIP := float32(periods * periodDIP)
+	pw := max(1, int(math.Round(float64(wDIP*scale))))
+	ph := max(1, int(math.Round(float64(scale))))
+	alpha := uint8(math.Round(float64(strength) * 2.55))
+	col := color.NRGBA{R: 0x58, G: 0x95, B: 0xca, A: alpha}
+	img := image.NewNRGBA(image.Rect(0, 0, pw, ph))
+	for i := range periods {
+		x0 := int(math.Round(float64(float32(i*periodDIP) * scale)))
+		x1 := min(pw, int(math.Round(float64(float32(i*periodDIP+dashDIP)*scale))))
+		for y := range ph {
+			for x := x0; x < x1; x++ {
+				img.SetNRGBA(x, y, col)
+			}
+		}
+	}
+	t := paperTile{bmp: ui.NewBitmap(img), w: wDIP, h: 1}
+	if len(paperTiles) >= 32 {
+		clear(paperTiles)
+	}
+	paperTiles[key] = t
+	return t
+}
+
+// paperDotTile returns a cached block of antialiased dots tiled over ~256 DIPs
+// so dot grids render in a few dozen image draws instead of thousands of fills.
+func paperDotTile(cell, d float32, strength int, scale float32) (paperTile, bool) {
+	if scale <= 0 {
+		scale = 1
+	}
+	cellPx := int(math.Round(float64(cell * scale)))
+	if cellPx < 4 {
+		return paperTile{}, false
+	}
+	dotQ := int(math.Round(float64(d * scale * 10)))
+	scaleQ := int(math.Round(float64(scale * 100)))
+	key := paperTileKey{kind: 2, cellPx: cellPx, dotQ: dotQ, strength: strength, scaleQ: scaleQ}
+	if t, ok := paperTiles[key]; ok {
+		return t, true
+	}
+	cols := max(1, int(math.Ceil(256*float64(scale)/float64(cellPx))))
+	cols = min(cols, 32)
+	side := cols * cellPx
+	block := image.NewNRGBA(image.Rect(0, 0, side, side))
+	radius := float64(d*scale) / 2
+	cx, cy := float64(cellPx)/2, float64(cellPx)/2
+	maxAlpha := min(1.0, float64(strength)/100*1.45)
+	for y := range cellPx {
+		dy := float64(y) + 0.5 - cy
+		for x := range cellPx {
+			dx := float64(x) + 0.5 - cx
+			dist := math.Hypot(dx, dy)
+			cov := radius + 0.5 - dist
+			if cov <= 0 {
+				continue
+			}
+			if cov > 1 {
+				cov = 1
+			}
+			a := uint8(math.Round(cov * maxAlpha * 255))
+			block.SetNRGBA(x, y, color.NRGBA{R: 0x58, G: 0x95, B: 0xca, A: a})
+		}
+	}
+	for x := cellPx; x < side; x *= 2 {
+		draw.Draw(block, image.Rect(x, 0, min(2*x, side), cellPx), block, image.Point{}, draw.Src)
+	}
+	for y := cellPx; y < side; y *= 2 {
+		draw.Draw(block, image.Rect(0, y, side, min(2*y, side)), block, image.Point{}, draw.Src)
+	}
+	spanDIP := float32(side) / scale
+	t := paperTile{bmp: ui.NewBitmap(block), w: spanDIP, h: spanDIP}
+	if len(paperTiles) >= 32 {
+		clear(paperTiles)
+	}
+	paperTiles[key] = t
+	return t, true
 }
