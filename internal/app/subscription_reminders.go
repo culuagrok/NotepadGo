@@ -160,6 +160,7 @@ func (n *note) reminderAction(start int, action string, it subscription.Item) bo
 			record.SnoozeUntil = 0
 		}
 		g.setReminder(key, record)
+		n.touchLive()
 		n.touchView()
 		if record.SnoozeUntil == 0 {
 			ui.Current().Toast("Snooze cleared.")

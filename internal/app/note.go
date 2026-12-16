@@ -72,6 +72,11 @@ type note struct {
 	peakDetails      bool               // peak-hours cards show their schedule, not only the rate
 	md               markdown.Options   // how the live preview draws tables and pictures
 	mdDoc            *parser.Document   // the text parsed, for the live preview
+	mdBuf            *editor.Buffer     // the buffer mdDoc was parsed from
+	mdDocVer         uint64             // the buffer version mdDoc holds
+	mdSrc            string             // the flat source mdDoc holds
+	mdLines          lineIndex          // newline offsets of mdSrc
+	liveTick         *ui.Signal[uint64] // counts live-preview timer and snooze refreshes
 	post             func(func())       // runs a function on the main thread, once the editor shows
 	width            ui.Reader[ui.Size] // the size of the editor, as last laid out
 
@@ -92,7 +97,7 @@ type note struct {
 // document when path is "".
 func newNote(path string, f textfile.File, st textfile.Stamp) *note {
 	n := &note{id: newID(), path: path, saved: f, stamp: st, preview: isMarkdown(path),
-		ver: ui.NewSignal[uint64](0), freed: ui.NewSignal[uint64](0)}
+		ver: ui.NewSignal[uint64](0), freed: ui.NewSignal[uint64](0), liveTick: ui.NewSignal[uint64](0)}
 	n.text, n.encoding, n.lineEnding = f.Text, f.Encoding, f.EOL
 	n.code = newEditor(f.Text)
 	n.seen = n.code.Buffer.Version()
@@ -108,6 +113,15 @@ func inc(v uint64) uint64 { return v + 1 }
 // status bar follow.
 func (n *note) touchView() {
 	n.ver.Update(inc)
+	n.ws.invalidate()
+}
+
+// touchLive refreshes n's Markdown live preview without rebuilding unrelated
+// note views such as tabs, title or status bar.
+func (n *note) touchLive() {
+	if n.liveTick != nil {
+		n.liveTick.Update(inc)
+	}
 	n.ws.invalidate()
 }
 

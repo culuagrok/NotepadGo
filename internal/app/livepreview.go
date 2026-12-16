@@ -54,33 +54,407 @@ func (n *note) liveOn() bool {
 	return !n.paper && n.preview && (n.path == "" || isMarkdown(n.path))
 }
 
+// liveConfig holds every non-buffer, non-selection input that affects the
+// live preview. Keeping it in a memo prevents unrelated note/group redraws
+// (such as per-keystroke syncText, background drags, or paper sliders) from
+// re-running the live preview.
+type liveConfig struct {
+	on               bool
+	path             string
+	subSummaryHidden bool
+	showDoneTasks    bool
+	peakDetails      bool
+	size             float32
+	look             string
+	width            float32
+	assetsVer        uint64
+	reminderLead     int
+	liveTick         uint64
+}
+
+// lineRange is a closed range of 0-based line numbers holding a caret.
+type lineRange struct{ first, last int }
+
+// lineIndex maps byte offsets to 0-based line numbers and line slices over a
+// flat source string without locking or walking the editor's rope.
+type lineIndex struct {
+	starts []int
+}
+
+func buildLineIndex(src string, dst lineIndex) lineIndex {
+	starts := append(dst.starts[:0], 0)
+	for at := 0; ; {
+		i := strings.IndexByte(src[at:], '\n')
+		if i < 0 {
+			break
+		}
+		at += i + 1
+		starts = append(starts, at)
+	}
+	return lineIndex{starts: starts}
+}
+
+func (li lineIndex) count() int      { return len(li.starts) }
+func (li lineIndex) start(l int) int { return li.starts[l] }
+
+func (li lineIndex) line(src string, l int) string {
+	a := li.starts[l]
+	if l+1 < len(li.starts) {
+		return src[a : li.starts[l+1]-1]
+	}
+	return src[a:]
+}
+
+func (li lineIndex) lineOf(off int) int {
+	if off <= 0 || len(li.starts) <= 1 {
+		return 0
+	}
+	i, found := slices.BinarySearch(li.starts, off)
+	if found {
+		return i
+	}
+	return i - 1
+}
+
+// lineCursor accelerates sequential ascending offset → line lookups to O(1).
+type lineCursor struct {
+	li   lineIndex
+	line int
+}
+
+func (c *lineCursor) lineOf(off int) int {
+	s := c.li.starts
+	if l := c.line; l >= 0 && l < len(s) && off >= s[l] {
+		if l+1 >= len(s) || off < s[l+1] {
+			return l
+		}
+		if l+2 >= len(s) || off < s[l+2] {
+			c.line = l + 1
+			return l + 1
+		}
+	}
+	l := c.li.lineOf(off)
+	c.line = l
+	return l
+}
+
+func caretLineRanges(b *editor.Buffer, li lineIndex, hasLI bool, sels []editor.Selection) []lineRange {
+	if len(sels) == 0 {
+		return nil
+	}
+	out := make([]lineRange, 0, len(sels))
+	for _, sel := range sels {
+		var a, z int
+		if hasLI {
+			a, z = li.lineOf(sel.Start()), li.lineOf(sel.End())
+		} else {
+			a, z = b.Pos(sel.Start()).Line, b.Pos(sel.End()).Line
+		}
+		out = append(out, lineRange{a, z})
+	}
+	if len(out) > 1 {
+		slices.SortFunc(out, func(a, b lineRange) int {
+			if a.first != b.first {
+				return a.first - b.first
+			}
+			return a.last - b.last
+		})
+		merged := out[:1]
+		for _, sp := range out[1:] {
+			last := &merged[len(merged)-1]
+			if sp.first <= last.last+1 {
+				last.last = max(last.last, sp.last)
+			} else {
+				merged = append(merged, sp)
+			}
+		}
+		out = merged
+	}
+	return out
+}
+
+func hasCaretLine(spans []lineRange, line int) bool {
+	if len(spans) <= 8 {
+		for _, sp := range spans {
+			if line < sp.first {
+				return false
+			}
+			if line <= sp.last {
+				return true
+			}
+		}
+		return false
+	}
+	i, _ := slices.BinarySearchFunc(spans, line, func(sp lineRange, l int) int {
+		if sp.last < l {
+			return -1
+		}
+		if sp.first > l {
+			return 1
+		}
+		return 0
+	})
+	return i < len(spans) && line >= spans[i].first && line <= spans[i].last
+}
+
+func touchesCaret(spans []lineRange, first, last int) bool {
+	if len(spans) <= 8 {
+		for _, sp := range spans {
+			if sp.first > last {
+				return false
+			}
+			if sp.last >= first {
+				return true
+			}
+		}
+		return false
+	}
+	i, _ := slices.BinarySearchFunc(spans, first, func(sp lineRange, l int) int {
+		if sp.last < l {
+			return -1
+		}
+		return 1
+	})
+	return i < len(spans) && spans[i].first <= last
+}
+
+type blockKey struct {
+	line        int
+	height      float32
+	label       string
+	interactive bool
+	hash        uint64
+}
+
+type replKey struct {
+	start, end  int
+	text        string
+	color       s.Color
+	width       float32
+	label       string
+	interactive bool
+	hasContent  bool
+}
+
+type liveApplied struct {
+	valid   bool
+	cfg     liveConfig
+	ver     uint64
+	srcLen  int
+	carets  []lineRange
+	blocks  []blockKey
+	repls   []replKey
+	styles  []editor.LineStyle
+	lines   []editor.LineBackground
+	spans   []editor.TextBackground
+	scratch liveMarks
+	hashes  []uint64
+}
+
+func hashText(s string) uint64 {
+	var h uint64 = 14695981039346656037
+	for i := 0; i < len(s); i++ {
+		h ^= uint64(s[i])
+		h *= 1099511628211
+	}
+	return h
+}
+
+func sameBlocks(prev []blockKey, cur []editor.Block, hashes []uint64) bool {
+	if len(prev) != len(cur) {
+		return false
+	}
+	for i, b := range cur {
+		if prev[i] != (blockKey{b.Line, b.Height, b.Label, b.Interactive, hashes[i]}) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameMovedBlocks(prev []blockKey, edBlocks, cur []editor.Block, hashes []uint64) bool {
+	if len(prev) != len(cur) || len(edBlocks) != len(cur) {
+		return false
+	}
+	for i, b := range cur {
+		if edBlocks[i].Line != b.Line {
+			return false
+		}
+		if prev[i] != (blockKey{b.Line, b.Height, b.Label, b.Interactive, hashes[i]}) {
+			return false
+		}
+	}
+	return true
+}
+
+func blockKeys(dst []blockKey, cur []editor.Block, hashes []uint64) []blockKey {
+	dst = dst[:0]
+	for i, b := range cur {
+		dst = append(dst, blockKey{b.Line, b.Height, b.Label, b.Interactive, hashes[i]})
+	}
+	return dst
+}
+
+func sameRepls(prev []replKey, cur []editor.Replacement) bool {
+	if len(prev) != len(cur) {
+		return false
+	}
+	for i, r := range cur {
+		if prev[i] != (replKey{r.Start, r.End, r.Text, r.Color, r.Width, r.Label, r.Interactive, r.Content != nil}) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameShiftedRepls reports whether cur equals prev after a single-line edit
+// inside [caretStart, caretEnd] of net byte change delta, with no replacement
+// touching or overlapping that line. Under those conditions the editor's own
+// moveRepls already shifted every replacement to match cur identically.
+func sameShiftedRepls(prev []replKey, cur []editor.Replacement, caretStart, caretEnd, delta int) bool {
+	if len(prev) != len(cur) {
+		return false
+	}
+	for i, r := range cur {
+		p := prev[i]
+		if p.text != r.Text || p.color != r.Color || p.width != r.Width ||
+			p.label != r.Label || p.interactive != r.Interactive || p.hasContent != (r.Content != nil) {
+			return false
+		}
+		if r.End-r.Start != p.end-p.start {
+			return false
+		}
+		switch {
+		case r.End < caretStart:
+			if r.Start != p.start || r.End != p.end {
+				return false
+			}
+		case r.Start > caretEnd:
+			if r.Start != p.start+delta || r.End != p.end+delta {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func replKeys(dst []replKey, cur []editor.Replacement) []replKey {
+	dst = dst[:0]
+	for _, r := range cur {
+		dst = append(dst, replKey{r.Start, r.End, r.Text, r.Color, r.Width, r.Label, r.Interactive, r.Content != nil})
+	}
+	return dst
+}
+
+func (n *note) trackerTableBounds(markerLine int, match func(*parser.Document, *parser.Block) *parser.Block) (start, end int, version uint64, ok bool) {
+	d, src, li := n.parsedMarkdown()
+	if markerLine < 0 || markerLine >= li.count() {
+		return 0, 0, 0, false
+	}
+	mStart := li.start(markerLine)
+	for i := 1; i < d.Len(); i++ {
+		bl := d.Block(i)
+		if bl.Start > mStart {
+			break
+		}
+		if bl.Kind == parser.HTMLBlock && li.lineOf(bl.Start) == markerLine {
+			if next := match(d, bl); next != nil {
+				tFirst := li.lineOf(next.Start)
+				tEnd := next.End
+				if tEnd > next.Start && src[tEnd-1] == '\n' {
+					tEnd--
+				}
+				tLast := li.lineOf(tEnd)
+				return li.start(tFirst), li.start(tLast) + len(li.line(src, tLast)), n.mdDocVer, true
+			}
+		}
+	}
+	return 0, 0, 0, false
+}
+
+// parsedMarkdown returns n's incrementally parsed Markdown document, its flat
+// source string and its line-start index, reusing the cached result while the
+// buffer version is unchanged.
+func (n *note) parsedMarkdown() (*parser.Document, string, lineIndex) {
+	b := n.code.Buffer
+	ver := b.Version()
+	if n.mdDoc != nil && n.mdBuf == b && n.mdDocVer == ver {
+		return n.mdDoc, n.mdSrc, n.mdLines
+	}
+	src := b.String()
+	if n.mdDoc == nil {
+		n.mdDoc = parser.New(markdownSyntax)
+	}
+	n.mdDoc.Set(src)
+	n.mdBuf = b
+	n.mdDocVer = ver
+	n.mdSrc = src
+	n.mdLines = buildLineIndex(src, n.mdLines)
+	return n.mdDoc, src, n.mdLines
+}
+
 // livePreview follows the text and the carets of n's editor with its
 // live preview, or takes it away as it is turned off.
 func (n *note) livePreview() {
 	n.post = ui.Current().Post
 	hover := newSubscriptionHover(n.code)
-	ui.Effect(func() {
+	cfg := ui.NewMemo(func() liveConfig {
 		n.ver.Get()
-		on := n.liveOn()
-		var size, width float32
-		var look string
-		if on {
-			if n.width != nil {
-				width = n.width.Get().Width
-			}
-			n.code.Version()
-			n.code.Selections()
-			assetsVer.Get()
-			if n.ws != nil {
-				n.ws.group().ver.Get()
-				look = n.ws.codeLook()
-			}
+		if !n.liveOn() {
+			return liveConfig{}
+		}
+		c := liveConfig{
+			on:               true,
+			path:             n.path,
+			subSummaryHidden: n.subSummaryHidden,
+			showDoneTasks:    n.showDoneTasks,
+			peakDetails:      n.peakDetails,
+			assetsVer:        assetsVer.Get(),
+		}
+		if n.width != nil {
+			c.width = textWidth(n.width.Get().Width)
+		}
+		if n.liveTick != nil {
+			c.liveTick = n.liveTick.Get()
+		}
+		if n.ws != nil {
+			n.ws.ver.Get()
+			n.ws.group().ver.Get()
+			c.look = n.ws.codeLook()
+			c.size = n.ws.textSize()
+			c.reminderLead = n.reminderLead()
+		}
+		return c
+	})
+	bufVer := ui.NewMemo(func() uint64 {
+		if !cfg.Get().on {
+			return 0
+		}
+		return n.code.Version()
+	})
+	carets := ui.NewMemoFunc(func() []lineRange {
+		if !cfg.Get().on {
+			return nil
+		}
+		ver := bufVer.Get()
+		sels := n.code.Selections()
+		b := n.code.Buffer
+		hasLI := n.mdDoc != nil && n.mdBuf == b && n.mdDocVer == ver
+		return caretLineRanges(b, n.mdLines, hasLI, sels)
+	}, slices.Equal)
+	var prev liveApplied
+	ui.Effect(func() {
+		c := cfg.Get()
+		var ver uint64
+		var spans []lineRange
+		if c.on {
+			ver = bufVer.Get()
+			spans = carets.Get()
 		}
 		ui.Untrack(func() struct{} {
-			if n.ws != nil {
-				size = n.ws.textSize()
-			}
-			n.applyLive(on, size, look, width, hover)
+			n.applyLive(c, ver, spans, hover, &prev)
 			return struct{}{}
 		})
 	})
@@ -89,27 +463,110 @@ func (n *note) livePreview() {
 // applyLive gives n's editor the marks of its live preview, at the
 // editor's text size and in the code colors of the look, its pictures as
 // wide as the editor's width allows, or none.
-func (n *note) applyLive(on bool, size float32, look string, width float32, hover *subscriptionHover) {
-	var m liveMarks
-	if on {
-		if size <= 0 {
-			size = 13
+func (n *note) applyLive(c liveConfig, ver uint64, caretSpans []lineRange, hover *subscriptionHover, prev *liveApplied) {
+	if !c.on {
+		*prev = liveApplied{}
+		if len(n.code.Replacements()) == 0 && len(n.code.Blocks()) == 0 &&
+			len(n.code.LineStyles()) == 0 && len(n.code.LineBackgrounds) == 0 &&
+			len(n.code.TextBackgrounds) == 0 {
+			return
 		}
-		n.md.Theme = &markdown.Theme{FontSize: size, CodeColors: previewCode[look]}
-		n.md.InlineMath = n.mathObject
-		n.md.Extensions = markdownSyntax
-		m = n.liveMarks(size, textWidth(width), hover)
-	}
-	if len(m.repls) == 0 && len(n.code.Replacements()) == 0 && len(m.blocks) == 0 && len(n.code.Blocks()) == 0 &&
-		len(m.styles) == 0 && len(n.code.LineStyles()) == 0 && len(m.lines) == 0 && len(n.code.LineBackgrounds) == 0 &&
-		len(m.spans) == 0 && len(n.code.TextBackgrounds) == 0 {
+		n.code.SetReplacements(nil)
+		n.code.SetBlocks(nil)
+		n.code.SetLineStyles(nil)
+		n.code.LineBackgrounds = nil
+		n.code.TextBackgrounds = nil
+		n.code.Refresh()
 		return
 	}
-	n.code.SetReplacements(m.repls)
-	n.code.SetBlocks(m.blocks)
-	n.code.SetLineStyles(m.styles)
-	n.code.LineBackgrounds = m.lines
-	n.code.TextBackgrounds = m.spans
+	size := c.size
+	if size <= 0 {
+		size = 13
+	}
+	n.md.Theme = &markdown.Theme{FontSize: size, CodeColors: previewCode[c.look]}
+	n.md.InlineMath = n.mathObject
+	n.md.Extensions = markdownSyntax
+	prev.hashes = n.liveMarks(size, c.width, caretSpans, hover, &prev.scratch, prev.hashes[:0])
+	m := &prev.scratch
+	sameCfg := prev.valid && prev.cfg == c
+	sameDoc := sameCfg && prev.ver == ver
+	var replsChanged, blocksChanged bool
+	switch {
+	case sameDoc:
+		replsChanged = !sameRepls(prev.repls, m.repls)
+		blocksChanged = !sameBlocks(prev.blocks, m.blocks, prev.hashes)
+	case sameCfg:
+		if len(m.blocks) == 0 && len(prev.blocks) == 0 {
+			blocksChanged = false
+		} else {
+			blocksChanged = !sameMovedBlocks(prev.blocks, n.code.Blocks(), m.blocks, prev.hashes)
+		}
+		if len(m.repls) == 0 && len(prev.repls) == 0 {
+			replsChanged = false
+		} else if len(caretSpans) == 1 && slices.Equal(prev.carets, caretSpans) &&
+			caretSpans[0].first == caretSpans[0].last && caretSpans[0].first < n.mdLines.count() {
+			l := caretSpans[0].first
+			cStart := n.mdLines.start(l)
+			cEnd := cStart + len(n.mdLines.line(n.mdSrc, l))
+			replsChanged = !sameShiftedRepls(prev.repls, m.repls, cStart, cEnd, len(n.mdSrc)-prev.srcLen)
+		} else {
+			replsChanged = true
+		}
+	default:
+		replsChanged = len(m.repls) > 0 || len(prev.repls) > 0
+		blocksChanged = len(m.blocks) > 0 || len(prev.blocks) > 0
+	}
+	stylesChanged := !prev.valid || !slices.Equal(prev.styles, m.styles)
+	linesChanged := !prev.valid || !slices.Equal(prev.lines, m.lines)
+	spansChanged := !prev.valid || !slices.Equal(prev.spans, m.spans)
+	if !prev.valid && len(m.repls) == 0 && len(n.code.Replacements()) == 0 &&
+		len(m.blocks) == 0 && len(n.code.Blocks()) == 0 &&
+		len(m.styles) == 0 && len(n.code.LineStyles()) == 0 &&
+		len(m.lines) == 0 && len(n.code.LineBackgrounds) == 0 &&
+		len(m.spans) == 0 && len(n.code.TextBackgrounds) == 0 {
+		prev.valid, prev.cfg, prev.ver, prev.srcLen = true, c, ver, len(n.mdSrc)
+		prev.carets = append(prev.carets[:0], caretSpans...)
+		clear(m.repls)
+		clear(m.blocks)
+		return
+	}
+	if !replsChanged {
+		prev.repls = replKeys(prev.repls, m.repls)
+	}
+	if !blocksChanged {
+		prev.blocks = blockKeys(prev.blocks, m.blocks, prev.hashes)
+	}
+	if !replsChanged && !blocksChanged && !stylesChanged && !linesChanged && !spansChanged {
+		prev.valid, prev.cfg, prev.ver, prev.srcLen = true, c, ver, len(n.mdSrc)
+		prev.carets = append(prev.carets[:0], caretSpans...)
+		clear(m.repls)
+		clear(m.blocks)
+		return
+	}
+	if replsChanged {
+		n.code.SetReplacements(m.repls)
+		prev.repls = replKeys(prev.repls, m.repls)
+	}
+	if blocksChanged {
+		n.code.SetBlocks(m.blocks)
+		prev.blocks = blockKeys(prev.blocks, m.blocks, prev.hashes)
+	}
+	if stylesChanged {
+		n.code.SetLineStyles(m.styles)
+		prev.styles = append(prev.styles[:0], m.styles...)
+	}
+	if linesChanged {
+		prev.lines = append(prev.lines[:0], m.lines...)
+		n.code.LineBackgrounds = prev.lines
+	}
+	if spansChanged {
+		prev.spans = append(prev.spans[:0], m.spans...)
+		n.code.TextBackgrounds = prev.spans
+	}
+	clear(m.repls)
+	clear(m.blocks)
+	prev.valid, prev.cfg, prev.ver, prev.srcLen = true, c, ver, len(n.mdSrc)
+	prev.carets = append(prev.carets[:0], caretSpans...)
 	n.code.Refresh()
 }
 
@@ -124,23 +581,19 @@ func textWidth(width float32) float32 {
 
 // liveMarks works out the live preview of n's text, with headings
 // scaled from size and pictures and diagrams fitting width (0 for no
-// limit).
-func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMarks {
-	b := n.code.Buffer
-	src := b.String()
-	if n.mdDoc == nil {
-		n.mdDoc = parser.New(markdownSyntax)
-	}
-	n.mdDoc.Set(src)
-	d := n.mdDoc
-	carets := map[int]bool{}
-	for _, sel := range n.code.Selections() {
-		for l := b.Pos(sel.Start()).Line; l <= b.Pos(sel.End()).Line; l++ {
-			carets[l] = true
-		}
-	}
-	lineOf := func(off int) int { return b.Pos(off).Line }
-	lineStart := func(l int) int { return b.Offset(editor.Pos{Line: l}) }
+// limit), filling m's slices for reuse and returning one content hash per
+// block.
+func (n *note) liveMarks(size, width float32, caretSpans []lineRange, hover *subscriptionHover, m *liveMarks, hashes []uint64) []uint64 {
+	m.repls = m.repls[:0]
+	m.blocks = m.blocks[:0]
+	m.styles = m.styles[:0]
+	m.lines = m.lines[:0]
+	m.spans = m.spans[:0]
+	d, src, li := n.parsedMarkdown()
+	lc := lineCursor{li: li}
+	lineOf := lc.lineOf
+	lineStart := li.start
+	lineCount := li.count()
 	// lastLine is the line of a block's last byte, its newline aside.
 	lastLine := func(bl *parser.Block) int {
 		end := bl.End
@@ -149,39 +602,34 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 		}
 		return lineOf(end)
 	}
-	touched := func(first, last int) bool {
-		for l := first; l <= last; l++ {
-			if carets[l] {
-				return true
-			}
-		}
-		return false
-	}
-	var m liveMarks
+	hasCaret := func(l int) bool { return hasCaretLine(caretSpans, l) }
+	touched := func(first, last int) bool { return touchesCaret(caretSpans, first, last) }
 	hide := func(start, end int) {
-		if start < end && !carets[lineOf(start)] {
+		if start < end && !hasCaret(lineOf(start)) {
 			m.repls = append(m.repls, editor.Replacement{Start: start, End: end})
 		}
 	}
 	// inPlaceBlock shows what draw makes in place of lines first to last,
 	// while no caret is on them; a click on non-interactive parts puts the
 	// caret there. When ignoreInput is true, draw takes no input.
-	inPlaceBlock := func(first, last int, height float32, label string, ignoreInput bool, draw func()) {
+	inPlaceBlock := func(first, last int, height float32, label string, ignoreInput bool, contentHash uint64, draw func(line int)) {
 		if touched(first, last) {
 			return
 		}
 		start := lineStart(first)
 		end := len(src)
-		if last+1 < b.LineCount() {
+		if last+1 < lineCount {
 			end = lineStart(last + 1)
 		}
 		m.repls = append(m.repls, editor.Replacement{Start: start, End: end})
+		hashes = append(hashes, contentHash)
 		m.blocks = append(m.blocks, editor.Block{Line: first, Height: height, Label: label, Interactive: true,
-			Content: func(e ui.Element, _ editor.Block) {
+			Content: func(e ui.Element, b editor.Block) {
 				e.Children(func() {
 					ui.Box().KeepFocus().Style(s.Width(s.Fill), s.Padding(4, 0), s.Cursor(s.CursorText)).
 						OnClick(func() {
-							n.code.Select(start, start)
+							off := n.code.Buffer.Offset(editor.Pos{Line: b.Line})
+							n.code.Select(off, off)
 							n.code.Refresh()
 						}).
 						Children(func() {
@@ -191,15 +639,15 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 								// the box, to edit.
 								box.IgnoreInput(true)
 							}
-							box.Children(draw)
+							box.Children(func() { draw(b.Line) })
 						})
 				})
 			}})
 	}
 	// inPlace shows what draw makes in place of lines first to last, but
 	// while a caret is on them; a click on it puts the caret there.
-	inPlace := func(first, last int, height float32, label string, draw func()) {
-		inPlaceBlock(first, last, height, label, true, draw)
+	inPlace := func(first, last int, height float32, label string, contentHash uint64, draw func()) {
+		inPlaceBlock(first, last, height, label, true, contentHash, func(int) { draw() })
 	}
 	// inlineMath shows the formula x within text drawn, sized for text fsz
 	// large on rows lh times as high, once it is, but while a caret is on
@@ -213,10 +661,10 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 		line       int
 	}
 	var formulas []formula
-	rowHeights := map[int]float32{} // line → height of its rows, × its font's size
+	var rowHeights map[int]float32 // line → height of its rows, × its font's size
 	inlineMath := func(x *parser.Inline, fsz, lh float32) {
 		line := lineOf(x.Start)
-		if carets[line] || lineOf(max(x.Start, x.End-1)) != line || strings.TrimSpace(x.Text) == "" {
+		if hasCaret(line) || lineOf(max(x.Start, x.End-1)) != line || strings.TrimSpace(x.Text) == "" {
 			return
 		}
 		a := mathAsset(x.Text, x.Display, fsz, n.post)
@@ -225,10 +673,12 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 		}
 		formulas = append(formulas, formula{x.Start, x.End, a, fsz, line})
 		need := min(max(lh, (a.h+6)/fsz), maxMathRows)
+		if rowHeights == nil {
+			rowHeights = map[int]float32{}
+		}
 		rowHeights[line] = max(rowHeights[line], need)
 	}
 	skip := -1 // blocks before it are drawn in place, as a table's cells
-	version := b.Version()
 	var subNow, peakNow, taskNow time.Time
 	for i := 1; i < d.Len(); i++ {
 		bl := d.Block(i)
@@ -249,8 +699,8 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 					j++
 				}
 				hide(bl.Start, j)
-			} else if u := last + 1; u < b.LineCount() && isSetextLine(b.Line(u)) && !carets[u] {
-				hide(lineStart(u), lineStart(u)+len(b.Line(u))) // its === or --- line
+			} else if u := last + 1; u < lineCount && isSetextLine(li.line(src, u)) && !hasCaret(u) {
+				hide(lineStart(u), lineStart(u)+len(li.line(src, u))) // its === or --- line
 			}
 			hs := size * headingScale[bl.Level-1]
 			m.inlines(d, i, src, hide, func(x *parser.Inline) { inlineMath(x, hs, 1.4) })
@@ -261,7 +711,7 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 					for k, p := range pics {
 						as[k] = pictureAsset(n.path, p.Dest, n.post)
 					}
-					inPlace(first, last, assetHeight(as, width), "Picture", func() {
+					inPlace(first, last, assetHeight(as, width), "Picture", hashText(src[bl.Start:bl.End]), func() {
 						ui.Column().Style(assetBox).Children(func() {
 							for k, p := range pics {
 								assetView(as[k], p.Text, p.Text, width)
@@ -278,13 +728,13 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 				continue
 			}
 			f := mathAsset(tex, true, size, n.post)
-			inPlace(first, last, assetHeight([]*asset{f}, width), "Formula", func() {
+			inPlace(first, last, assetHeight([]*asset{f}, width), "Formula", hashText(tex), func() {
 				ui.Column().Style(assetBox, s.Align(s.Center)).Children(func() {
 					assetView(f, "Formula", "Formula", width)
 				})
 			})
 		case parser.ThematicBreak:
-			inPlace(first, last, 12, "Horizontal rule", func() {
+			inPlace(first, last, 12, "Horizontal rule", 0, func() {
 				ui.Box().Style(s.Width(s.Fill), s.Padding(5, 0)).Children(func() { ui.Box().Style(ruleLine) })
 			})
 		case parser.HTMLBlock:
@@ -294,28 +744,29 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 				if !touched(first, tableLast) {
 					if subNow.IsZero() {
 						subNow = ui.Current().Now().Local()
-						watchSubscriptionDay(subNow, n.touchView)
+						watchSubscriptionDay(subNow, n.touchLive)
 					}
 					rep := subscription.FromTable(d, bl.Next, subNow)
-					// Table.End can stop before the closing pipe. Edit complete
-					// lines so the delimiter stays with its row on add or delete.
-					tableStart := lineStart(lineOf(next.Start))
-					tableEnd := lineStart(tableLast) + len(b.Line(tableLast))
-					onAction := func(action string, it subscription.Item) {
-						n.subscriptionAction(tableStart, tableEnd, version, action, it)
-					}
-					rem := subscriptionReminders{
-						lead: n.reminderLead,
-						snoozeUntil: func(it subscription.Item) time.Time {
-							return n.snoozeUntil(tableStart, it)
-						},
-					}
 					fold := subscriptionFold{hidden: n.subSummaryHidden, toggle: func() {
 						n.subSummaryHidden = !n.subSummaryHidden
 						n.touchView()
 						n.ws.touch()
 					}}
-					inPlaceBlock(first, tableLast, subscriptionHeight(rep, size, width, fold.hidden), "Subscriptions", false, func() {
+					inPlaceBlock(first, tableLast, subscriptionHeight(rep, size, width, fold.hidden), "Subscriptions", false, hashText(src[bl.Start:next.End]), func(line int) {
+						onAction := func(action string, it subscription.Item) {
+							if start, end, version, ok := n.trackerTableBounds(line, subscriptionTable); ok {
+								n.subscriptionAction(start, end, version, action, it)
+							}
+						}
+						rem := subscriptionReminders{
+							lead: n.reminderLead,
+							snoozeUntil: func(it subscription.Item) time.Time {
+								if start, _, _, ok := n.trackerTableBounds(line, subscriptionTable); ok {
+									return n.snoozeUntil(start, it)
+								}
+								return time.Time{}
+							},
+						}
 						subscriptionViewWith(rep, size, width, onAction, rem, hover, fold)
 					})
 				}
@@ -325,15 +776,18 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 				if !touched(first, tableLast) {
 					if subNow.IsZero() {
 						subNow = ui.Current().Now().Local()
-						watchSubscriptionDay(subNow, n.touchView)
+						watchSubscriptionDay(subNow, n.touchLive)
 					}
 					rep := account.FromTable(d, bl.Next, subNow)
-					tableStart := lineStart(lineOf(next.Start))
-					tableEnd := lineStart(tableLast) + len(b.Line(tableLast))
-					onAction := func(action string, it account.Item) {
-						n.accountAction(tableStart, tableEnd, version, action, it)
-					}
-					inPlaceBlock(first, tableLast, accountHeight(rep, size, width), "Accounts", false, func() {
+					inPlaceBlock(first, tableLast, accountHeight(rep, size, width), "Accounts", false, hashText(src[bl.Start:next.End]), func(line int) {
+						onAction := func(action string, it account.Item) {
+							if start, end, version, ok := n.trackerTableBounds(line, func(d *parser.Document, bl *parser.Block) *parser.Block {
+								t, _ := accountTable(d, bl)
+								return t
+							}); ok {
+								n.accountAction(start, end, version, action, it)
+							}
+						}
 						accountView(rep, warn, size, width, n.reminderLead(), onAction, hover)
 					})
 				}
@@ -345,22 +799,23 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 					if taskNow.IsZero() {
 						taskNow = ui.Current().Now().Local()
 						delay := taskNow.Truncate(time.Minute).Add(time.Minute).Sub(taskNow)
-						ui.OnCleanup(ui.Current().After(delay, n.touchView))
+						ui.OnCleanup(ui.Current().After(delay, n.touchLive))
 					}
 					rep := task.FromTable(d, bl.Next, taskNow)
-					tableStart := lineStart(lineOf(next.Start))
-					tableEnd := lineStart(tableLast) + len(b.Line(tableLast))
-					tr := taskTracker{now: taskNow, lead: n.reminderLead(), showDone: n.showDoneTasks, hover: hover,
-						onAction: func(action string, it task.Item) {
-							n.taskAction(tableStart, tableEnd, version, action, it)
-						},
-						toggle: func() {
-							n.showDoneTasks = !n.showDoneTasks
-							n.touchView()
-							n.ws.touch()
-						},
-					}
-					inPlaceBlock(first, tableLast, taskHeight(rep, size, tr.showDone), "Tasks", false, func() {
+					showDone := n.showDoneTasks
+					inPlaceBlock(first, tableLast, taskHeight(rep, size, showDone), "Tasks", false, hashText(src[bl.Start:next.End]), func(line int) {
+						tr := taskTracker{now: taskNow, lead: n.reminderLead(), showDone: showDone, hover: hover,
+							onAction: func(action string, it task.Item) {
+								if start, end, version, ok := n.trackerTableBounds(line, taskTable); ok {
+									n.taskAction(start, end, version, action, it)
+								}
+							},
+							toggle: func() {
+								n.showDoneTasks = !n.showDoneTasks
+								n.touchView()
+								n.ws.touch()
+							},
+						}
 						taskView(rep, size, tr)
 					})
 				}
@@ -368,24 +823,25 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 		case parser.Table:
 			skip = bl.Next
 			text := src[bl.Start:bl.End]
-			inPlace(first, last, float32(last-first)*size*2.2, "Table", func() { markdown.View(text, &n.md) })
+			inPlace(first, last, float32(last-first)*size*2.2, "Table", hashText(text), func() { markdown.View(text, &n.md) })
 		case parser.CodeBlock:
 			if !bl.Fenced {
 				continue
 			}
 			if strings.EqualFold(bl.Language(), "peak-hours") && !bl.Open && !touched(first, last) {
-				if schedule, ok := parsePeakHours(d.Lines(i)); ok {
+				lines := d.Lines(i)
+				if schedule, ok := parsePeakHours(lines); ok {
 					// All schedules in this preview share a single minute timer.
 					if peakNow.IsZero() {
 						peakNow = ui.Current().Now().UTC()
 						delay := peakNow.Truncate(time.Minute).Add(time.Minute).Sub(peakNow)
-						ui.OnCleanup(ui.Current().After(delay, n.touchView))
+						ui.OnCleanup(ui.Current().After(delay, n.touchLive))
 					}
 					label := "Peak hours"
 					if schedule.title != "" {
 						label = schedule.title + " peak hours"
 					}
-					inPlaceBlock(first, last, peakHoursHeight(size, n.peakDetails, schedule.title != ""), label, false, func() {
+					inPlaceBlock(first, last, peakHoursHeight(size, n.peakDetails, schedule.title != ""), label, false, hashText(lines), func(int) {
 						peakHoursCard(schedule, peakNow, size, n.peakDetails, func() {
 							n.peakDetails = !n.peakDetails
 							n.touchView()
@@ -397,8 +853,9 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 			}
 			if strings.EqualFold(bl.Language(), "mermaid") && !bl.Open {
 				if !touched(first, last) {
-					dg := diagramAsset(d.Lines(i), n.post)
-					inPlace(first, last, assetHeight([]*asset{dg}, width), "Diagram", func() {
+					lines := d.Lines(i)
+					dg := diagramAsset(lines, n.post)
+					inPlace(first, last, assetHeight([]*asset{dg}, width), "Diagram", hashText(lines), func() {
 						ui.Column().Style(assetBox, s.Align(s.Center)).Children(func() {
 							assetView(dg, "Mermaid diagram", "Mermaid", width)
 						})
@@ -410,10 +867,12 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 			if !touched(first, last) {
 				// The fences show as the code's language alone.
 				open := lineStart(first)
-				m.repls = append(m.repls, editor.Replacement{Start: open, End: open + len(b.Line(first)),
+				m.repls = append(m.repls, editor.Replacement{Start: open, End: open + len(li.line(src, first)),
 					Text: bl.Language(), Color: s.Palette.TextMuted})
-				if last > first && isFence(b.Line(last)) {
-					hide(lineStart(last), lineStart(last)+len(b.Line(last)))
+				if last > first {
+					if endLine := li.line(src, last); isFence(endLine) {
+						hide(lineStart(last), lineStart(last)+len(endLine))
+					}
 				}
 			}
 		case parser.Quote:
@@ -421,10 +880,10 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 				continue // its lines are its parent's
 			}
 			for l := first; l <= last; l++ {
-				if carets[l] {
+				if hasCaret(l) {
 					continue
 				}
-				line, at := b.Line(l), lineStart(l)
+				line, at := li.line(src, l), lineStart(l)
 				if l == first && bl.Alert != parser.NoAlert {
 					// [!NOTE] shows as the alert's title.
 					if j := strings.Index(line, "[!"); j >= 0 {
@@ -441,7 +900,7 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 				}
 			}
 		case parser.Item:
-			if d.Block(bl.Parent).Ordered || carets[first] {
+			if d.Block(bl.Parent).Ordered || hasCaret(first) {
 				continue
 			}
 			j := bl.Start + 1
@@ -458,18 +917,25 @@ func (n *note) liveMarks(size, width float32, hover *subscriptionHover) liveMark
 	for _, f := range formulas {
 		m.repls = append(m.repls, n.mathReplacement(f.start, f.end, f.a, f.fsz, f.fsz*rowHeights[f.line]))
 	}
-	for line, lh := range rowHeights {
-		k := slices.IndexFunc(m.styles, func(st editor.LineStyle) bool { return st.Line == line })
-		switch {
-		case k >= 0:
-			m.styles[k].LineHeight = max(m.styles[k].LineHeight, lh)
-		case lh > 1.5:
-			m.styles = append(m.styles, editor.LineStyle{Line: line, LineHeight: lh})
+	if len(rowHeights) > 0 {
+		headings := m.styles
+		for line, lh := range rowHeights {
+			k, found := slices.BinarySearchFunc(headings, line, func(st editor.LineStyle, l int) int { return st.Line - l })
+			switch {
+			case found:
+				m.styles[k].LineHeight = max(m.styles[k].LineHeight, lh)
+			case lh > 1.5:
+				m.styles = append(m.styles, editor.LineStyle{Line: line, LineHeight: lh})
+			}
+		}
+		if len(m.styles) > len(headings) {
+			slices.SortFunc(m.styles, func(a, b editor.LineStyle) int { return a.Line - b.Line })
 		}
 	}
-	slices.SortFunc(m.repls, func(a, b editor.Replacement) int { return a.Start - b.Start })
-	slices.SortFunc(m.styles, func(a, b editor.LineStyle) int { return a.Line - b.Line })
-	return m
+	if !slices.IsSortedFunc(m.repls, func(a, b editor.Replacement) int { return a.Start - b.Start }) {
+		slices.SortFunc(m.repls, func(a, b editor.Replacement) int { return a.Start - b.Start })
+	}
+	return hashes
 }
 
 // maxMathRows is how high, as a multiple of the text's size, the rows of
