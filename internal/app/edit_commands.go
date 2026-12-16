@@ -72,10 +72,13 @@ type lines struct {
 
 func linesOf(text string) lines {
 	l := lines{text: text, starts: []int{0}}
-	for i := 0; i < len(text); i++ {
-		if text[i] == '\n' {
-			l.starts = append(l.starts, i+1)
+	for at := 0; ; {
+		i := strings.IndexByte(text[at:], '\n')
+		if i < 0 {
+			break
 		}
+		at += i + 1
+		l.starts = append(l.starts, at)
 	}
 	return l
 }
@@ -386,7 +389,8 @@ func indentWidth(line string) int {
 func (n *note) selectIndentation() {
 	l := linesOf(n.code.Buffer.String())
 	var out []editor.Selection
-	for _, s := range n.code.Selections() {
+	prevFirst, prevLast, prevLevel := -1, -1, 0
+	for _, s := range sortedSels(n.code.Selections()) {
 		first, last := l.of(s.Start()), l.of(s.End())
 		for first < last && l.blank(first) {
 			first++
@@ -396,6 +400,9 @@ func (n *note) selectIndentation() {
 			continue
 		}
 		level := indentWidth(l.line(first))
+		if prevLast >= 0 && first >= prevFirst && last <= prevLast && level >= prevLevel {
+			continue
+		}
 		in := func(i int) bool { return l.blank(i) || indentWidth(l.line(i)) >= level }
 		for first > 0 && in(first-1) {
 			first--
@@ -408,6 +415,9 @@ func (n *note) selectIndentation() {
 		}
 		for last > first && l.blank(last) {
 			last--
+		}
+		if last > prevLast || (first <= prevFirst && last >= prevLast) {
+			prevFirst, prevLast, prevLevel = first, last, level
 		}
 		out = append(out, editor.Selection{Anchor: l.start(first), Head: l.end(last)})
 	}
@@ -424,11 +434,21 @@ func (n *note) selectIndentation() {
 // list item's first align under its text.
 func (n *note) wrapParagraphs(width int) {
 	l := linesOf(n.code.Buffer.String())
-	var spans []span
-	for _, s := range n.code.Selections() {
+	var merged []span
+	for _, s := range sortedSels(n.code.Selections()) {
 		first, last := l.of(s.Start()), l.of(s.End())
 		if last > first && s.End() == l.start(last) {
 			last--
+		}
+		if k := len(merged); k > 0 && last <= merged[k-1].last {
+			continue
+		}
+		if k := len(merged); k > 0 && first <= merged[k-1].last {
+			for last+1 < l.count() && !l.blank(last+1) && !l.blank(last) {
+				last++
+			}
+			merged[k-1].last = max(merged[k-1].last, last)
+			continue
 		}
 		for first > 0 && !l.blank(first-1) && !l.blank(first) {
 			first--
@@ -436,16 +456,11 @@ func (n *note) wrapParagraphs(width int) {
 		for last+1 < l.count() && !l.blank(last+1) && !l.blank(last) {
 			last++
 		}
-		spans = append(spans, span{first, last})
-	}
-	slices.SortFunc(spans, func(a, b span) int { return a.first - b.first })
-	var merged []span
-	for _, sp := range spans {
-		if k := len(merged); k > 0 && sp.first <= merged[k-1].last {
-			merged[k-1].last = max(merged[k-1].last, sp.last)
+		if k := len(merged); k > 0 && first <= merged[k-1].last {
+			merged[k-1].last = max(merged[k-1].last, last)
 			continue
 		}
-		merged = append(merged, sp)
+		merged = append(merged, span{first, last})
 	}
 	var edits []editor.Edit
 	for _, sp := range merged {
@@ -500,17 +515,17 @@ func wrapText(p string, width int) string {
 		return p
 	}
 	var b strings.Builder
-	prefix := first
-	col := columns(prefix)
-	b.WriteString(prefix)
+	b.Grow(len(p))
+	restCol := columns(rest)
+	col := columns(first)
+	b.WriteString(first)
 	lineEmpty := true
 	for _, word := range words {
 		wd := columns(word)
 		if !lineEmpty && col+1+wd > width {
 			b.WriteByte('\n')
-			prefix = rest
-			b.WriteString(prefix)
-			col = columns(prefix)
+			b.WriteString(rest)
+			col = restCol
 			lineEmpty = true
 		}
 		if !lineEmpty {
@@ -560,8 +575,10 @@ func columns(s string) int {
 	c := 0
 	for _, r := range s {
 		c++
-		if k := width.LookupRune(r).Kind(); k == width.EastAsianWide || k == width.EastAsianFullwidth {
-			c++
+		if r >= utf8.RuneSelf {
+			if k := width.LookupRune(r).Kind(); k == width.EastAsianWide || k == width.EastAsianFullwidth {
+				c++
+			}
 		}
 	}
 	return c
