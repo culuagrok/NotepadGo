@@ -81,9 +81,11 @@ func newEditor(text string) *editor.State {
 // setText replaces the editor's text, without undo history, as when the
 // file is read again.
 func (n *note) setText(text string) {
-	n.text = text
 	n.code.Buffer.Reset(text)
 	n.seen = n.code.Buffer.Version()
+	n.cachedText = text
+	n.textVer = n.seen
+	n.savedInBuf = text == n.saved.Text
 	n.rev++
 }
 
@@ -111,19 +113,23 @@ func (n *note) syncPath() {
 	}
 }
 
-// syncText takes the editor's text into the document once it changes,
-// and reports whether it did.
+// syncText follows edits in the editor without flattening the buffer on
+// every keystroke, and reports whether the buffer version changed.
 func (n *note) syncText() bool {
 	v := n.code.Buffer.Version()
 	if v == n.seen {
 		return false
 	}
 	n.seen = v
-	n.text = n.code.Buffer.String()
 	n.rev++
+	wasEdited := n.edited
 	n.updateEdited()
 	n.ws.touch()
-	n.touchView() // the tab, the title and the status bar show the change
+	if n.edited != wasEdited {
+		n.touchView() // the tab, the title and the status bar show the change
+	} else if n.charVer != nil {
+		n.charVer.Update(inc)
+	}
 	return true
 }
 

@@ -173,8 +173,8 @@ func TestSessionWindows(t *testing.T) {
 	if !slices.Equal(names(rw), []string{"a.txt"}) || !slices.Equal(names(r.windows[1]), []string{"b.txt", "Untitled 1"}) {
 		t.Fatalf("restored %q and %q", names(rw), names(r.windows[1]))
 	}
-	if r2 := r.windows[1]; r2.cur != 0 || r2.notes[1].text != "scratch" || !r2.notes[1].edited || r2.notes[1].ws != r2 {
-		t.Fatalf("the second window: tab %d, %q", r2.cur, r2.notes[1].text)
+	if r2 := r.windows[1]; r2.cur != 0 || r2.notes[1].text() != "scratch" || !r2.notes[1].edited || r2.notes[1].ws != r2 {
+		t.Fatalf("the second window: tab %d, %q", r2.cur, r2.notes[1].text())
 	}
 
 	v1 := filepath.Join(dir, "v1")

@@ -269,7 +269,7 @@ func (g *group) snapshot() (sessionData, map[string]backup) {
 	for _, w := range g.windows {
 		sw := sessionWindow{Sticky: w.sticky, Pinned: w.pinned, Color: w.color}
 		for i, n := range w.notes {
-			if n.path == "" && n.text == "" && !n.paper && n.backgrounds == (backgroundSet{}) {
+			if n.path == "" && n.code.Buffer.Len() == 0 && !n.paper && n.backgrounds == (backgroundSet{}) {
 				continue // an empty untitled tab has nothing to keep
 			}
 			if i == w.cur {
@@ -282,7 +282,7 @@ func (g *group) snapshot() (sessionData, map[string]backup) {
 				Backgrounds: n.backgrounds, PeakDetails: n.peakDetails, HideSubscriptions: n.subSummaryHidden, ShowDoneTasks: n.showDoneTasks,
 			})
 			if n.edited {
-				texts[n.id] = backup{n.rev, n.text}
+				texts[n.id] = backup{n.rev, n.text()}
 			}
 		}
 		if len(sw.Tabs) == 0 {

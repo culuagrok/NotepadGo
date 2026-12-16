@@ -340,6 +340,7 @@ func (w *workspace) save(n *note, mode saveMode, done func(ok bool)) {
 		return
 	}
 	n.saving = true
+	saveVer := n.code.Buffer.Version()
 	snap, path, st, conflict, name, enc := n.content(), n.path, n.stamp, n.conflict, n.title(), n.saved.Encoding
 	go func() {
 		target := path
@@ -405,6 +406,12 @@ func (w *workspace) save(n *note, mode saveMode, done func(ok bool)) {
 			n.saving = false
 			n.path = target
 			n.saved, n.stamp, n.conflict, n.missing = snap, newSt, false, false
+			if n.code.Buffer.Version() == saveVer {
+				n.code.Buffer.MarkSaved()
+				n.savedInBuf = true
+			} else {
+				n.savedInBuf = false
+			}
 			n.disk, n.diskStamp, n.baseLost, n.notice = textfile.File{}, textfile.Stamp{}, false, ""
 			n.changed() // what was typed while it saved stays edited
 			if done != nil {

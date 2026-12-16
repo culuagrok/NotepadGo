@@ -43,8 +43,8 @@ func TestQuickAddAndSkip(t *testing.T) {
 	}
 	tt.Type("X")
 	tt.Frame()
-	if n.text != "X bar foo baz X\n" {
-		t.Fatalf("typing over the selections: %q", n.text)
+	if n.text() != "X bar foo baz X\n" {
+		t.Fatalf("typing over the selections: %q", n.text())
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
@@ -66,8 +66,8 @@ func TestSplitIntoLines(t *testing.T) {
 	tt.Key(0, ui.KeyEnd)
 	tt.Type(";")
 	tt.Frame()
-	if n.text != "a;\nbb;\nccc;" {
-		t.Fatalf("after typing at each line's end: %q", n.text)
+	if n.text() != "a;\nbb;\nccc;" {
+		t.Fatalf("after typing at each line's end: %q", n.text())
 	}
 }
 
@@ -88,8 +88,8 @@ func TestAddCursorBelowAndSoftUndo(t *testing.T) {
 	}
 	tt.Type("> ")
 	tt.Frame()
-	if n.text != "> one\n> two\nthree\n" {
-		t.Fatalf("typing at the carets: %q", n.text)
+	if n.text() != "> one\n> two\nthree\n" {
+		t.Fatalf("typing at the carets: %q", n.text())
 	}
 
 	tt, n = editing(t, "a a a a\n")
@@ -111,8 +111,8 @@ func TestOtherChords(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyJ) // unfold all: nothing to unfold
 	tt.Type("y")
 	tt.Frame()
-	if n.text != "yx\n" || n.chordK {
-		t.Fatalf("after Ctrl+K, Ctrl+J and typing: %q, chord pending %v", n.text, n.chordK)
+	if n.text() != "yx\n" || n.chordK {
+		t.Fatalf("after Ctrl+K, Ctrl+J and typing: %q, chord pending %v", n.text(), n.chordK)
 	}
 	// A menu item's shortcut ending a chord ends it (the menu takes the
 	// key first).
@@ -142,7 +142,7 @@ func TestFindAllAltEnter(t *testing.T) {
 	}
 	tt.Type("X")
 	tt.Frame()
-	if n.text != "X bar X baz X\n" {
-		t.Fatalf("typing over every match: %q", n.text)
+	if n.text() != "X bar X baz X\n" {
+		t.Fatalf("typing over every match: %q", n.text())
 	}
 }

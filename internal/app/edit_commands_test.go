@@ -52,7 +52,7 @@ func TestShuffleLines(t *testing.T) {
 	if got := n.code.Buffer.String(); got != "c\nb\na" {
 		t.Fatalf("all lines %q", got)
 	}
-	if n.text != "c\nb\na" {
+	if n.text() != "c\nb\na" {
 		t.Fatal("the note does not follow the edit")
 	}
 	// A selection: its lines only; one step of undo.

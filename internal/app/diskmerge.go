@@ -132,7 +132,7 @@ func (n *note) known() textfile.Stamp {
 func (n *note) takeDisk(f textfile.File, st textfile.Stamp) bool {
 	n.syncText()
 	if !n.baseLost {
-		if m := textfile.Merge(n.saved.Text, n.text, f.Text); m.Conflicts == 0 {
+		if m := textfile.Merge(n.saved.Text, n.text(), f.Text); m.Conflicts == 0 {
 			n.applyMerge(m, f, st)
 			if n.edited {
 				n.notice = mergedNotice
@@ -156,9 +156,9 @@ func (n *note) mergeMarked() {
 	n.syncText()
 	var m textfile.Merged
 	if n.baseLost {
-		m = textfile.Compare(n.text, n.disk.Text)
+		m = textfile.Compare(n.text(), n.disk.Text)
 	} else {
-		m = textfile.Merge(n.saved.Text, n.text, n.disk.Text)
+		m = textfile.Merge(n.saved.Text, n.text(), n.disk.Text)
 	}
 	n.applyMerge(m, n.disk, n.diskStamp)
 	switch {
@@ -176,6 +176,7 @@ func (n *note) mergeMarked() {
 // as m says, as one step of undo.
 func (n *note) applyMerge(m textfile.Merged, f textfile.File, st textfile.Stamp) {
 	n.saved, n.stamp = f, st
+	n.savedInBuf = false
 	n.conflict, n.missing, n.baseLost = false, false, false
 	n.disk, n.diskStamp = textfile.File{}, textfile.Stamp{}
 	if len(m.Edits) > 0 {
@@ -184,6 +185,10 @@ func (n *note) applyMerge(m textfile.Merged, f textfile.File, st textfile.Stamp)
 			edits[i] = editor.Edit{Start: e.Start, End: e.End, Text: e.Text}
 		}
 		n.code.Buffer.Edit(edits...)
+	}
+	if m.Text == f.Text {
+		n.code.Buffer.MarkSaved()
+		n.savedInBuf = true
 	}
 	n.syncText()
 	n.changed()

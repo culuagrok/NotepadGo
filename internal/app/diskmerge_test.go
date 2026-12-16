@@ -47,24 +47,24 @@ func TestWatchMerges(t *testing.T) {
 	rewrite(t, edited.path, "a\nb\nc\nd\nE\n")
 	w.applyDisk(probeDisk(w.diskProbes()))
 
-	if plain.text != "two\n" || plain.edited {
-		t.Errorf("the unedited tab: %q, edited %v", plain.text, plain.edited)
+	if plain.text() != "two\n" || plain.edited {
+		t.Errorf("the unedited tab: %q, edited %v", plain.text(), plain.edited)
 	}
-	if edited.text != "A\nb\nc\nd\nE\n" || !edited.edited || edited.conflict || edited.notice != mergedNotice {
-		t.Errorf("the edited tab: %q, edited %v, conflict %v, notice %q", edited.text, edited.edited, edited.conflict, edited.notice)
+	if edited.text() != "A\nb\nc\nd\nE\n" || !edited.edited || edited.conflict || edited.notice != mergedNotice {
+		t.Errorf("the edited tab: %q, edited %v, conflict %v, notice %q", edited.text(), edited.edited, edited.conflict, edited.notice)
 	}
 	if edited.saved.Text != "a\nb\nc\nd\nE\n" || textfile.ChangedOnDisk(edited.path, edited.stamp) {
 		t.Errorf("the merge does not take the file's version as saved: %q", edited.saved.Text)
 	}
 	// Nothing changed since: looking again does nothing.
 	w.applyDisk(probeDisk(w.diskProbes()))
-	if edited.text != "A\nb\nc\nd\nE\n" {
-		t.Errorf("a second look changed the text: %q", edited.text)
+	if edited.text() != "A\nb\nc\nd\nE\n" {
+		t.Errorf("a second look changed the text: %q", edited.text())
 	}
 	edited.code.Buffer.Undo()
 	edited.syncText()
-	if edited.text != "A\nb\nc\nd\ne\n" {
-		t.Errorf("undo leaves %q, want the text before the merge", edited.text)
+	if edited.text() != "A\nb\nc\nd\ne\n" {
+		t.Errorf("undo leaves %q, want the text before the merge", edited.text())
 	}
 }
 
@@ -78,8 +78,8 @@ func TestWatchClash(t *testing.T) {
 	typeText(n, "a\nmine\nc\n")
 	rewrite(t, n.path, "a\ntheirs\nc\n")
 	w.applyDisk(probeDisk(w.diskProbes()))
-	if !n.conflict || n.text != "a\nmine\nc\n" || n.disk.Text != "a\ntheirs\nc\n" {
-		t.Fatalf("after a clash: conflict %v, text %q, disk %q", n.conflict, n.text, n.disk.Text)
+	if !n.conflict || n.text() != "a\nmine\nc\n" || n.disk.Text != "a\ntheirs\nc\n" {
+		t.Fatalf("after a clash: conflict %v, text %q, disk %q", n.conflict, n.text(), n.disk.Text)
 	}
 	// It does not look at the same version twice.
 	if probes := probeDisk(w.diskProbes()); probes[0].changed {
@@ -100,8 +100,8 @@ func TestWatchClash(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	want := "a\n" + textfile.MarkerMine + "\nmine\n" + textfile.MarkerSep + "\ntheirs\n" + textfile.MarkerTheirs + "\nc\n"
-	if n.conflict || n.text != want {
-		t.Fatalf("after Merge: conflict %v, text %q", n.conflict, n.text)
+	if n.conflict || n.text() != want {
+		t.Fatalf("after Merge: conflict %v, text %q", n.conflict, n.text())
 	}
 	if !strings.Contains(n.notice, "1 part clash") || !tt.HasText(n.notice) {
 		t.Errorf("the notice: %q, shown %v", n.notice, tt.HasText(n.notice))
@@ -132,7 +132,7 @@ func TestRestoredConflictCompares(t *testing.T) {
 	}
 	m.mergeMarked()
 	want := "a\n" + textfile.MarkerMine + "\nmine\n" + textfile.MarkerSep + "\ntheirs\n" + textfile.MarkerTheirs
-	if !strings.HasPrefix(m.text, want) || m.conflict {
-		t.Errorf("after Merge: %q", m.text)
+	if !strings.HasPrefix(m.text(), want) || m.conflict {
+		t.Errorf("after Merge: %q", m.text())
 	}
 }

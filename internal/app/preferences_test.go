@@ -160,13 +160,13 @@ func TestPreferenceRouting(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyK)
 	tt.Key(ui.Ctrl, ui.KeyS)
 	frame()
-	if n.text != "hELLO world" {
-		t.Errorf("chord %q", n.text)
+	if n.text() != "hELLO world" {
+		t.Errorf("chord %q", n.text())
 	}
 	tt.Key(ui.Cmd, ui.KeyZ)
 	frame()
-	if n.text != "Hello world" {
-		t.Errorf("undo %q", n.text)
+	if n.text() != "Hello world" {
+		t.Errorf("undo %q", n.text())
 	}
 	set("view.toggleWordWrap", k("F6"))
 	tt.Key(ui.Alt, ui.KeyZ)
@@ -187,7 +187,7 @@ func TestPreferenceRouting(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyF7)
 	frame()
-	if n.code.SelectedText() != n.text {
+	if n.code.SelectedText() != n.text() {
 		t.Error("new editor binding failed")
 	}
 	set("editor.selectAll")
@@ -263,8 +263,8 @@ func TestPreferenceSettings(t *testing.T) {
 	}
 	tt.Key(ui.Cmd, ui.KeyZ)
 	tt.Frame()
-	if n.text != "Hello world" {
-		t.Error("undo after settings change", n.text)
+	if n.text() != "Hello world" {
+		t.Error("undo after settings change", n.text())
 	}
 	p2 := newPreferences(newGroup(nil), p.dir)
 	p2.initialize()
@@ -357,7 +357,7 @@ func TestPreferencesMultipleWindows(t *testing.T) {
 		tt.Key(0, ui.KeyF7)
 		tt.Frame()
 		n := p.g.windows[i].active()
-		if n.code.SelectedText() != n.text {
+		if n.code.SelectedText() != n.text() {
 			t.Errorf("window %d missed key", i)
 		}
 	}

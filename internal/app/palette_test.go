@@ -88,16 +88,16 @@ func TestCommandPalette(t *testing.T) {
 	tt := ui.NewTester(w.view, 900, 480)
 	defer tt.Close()
 	tt.Frame()
-	n.code.SetSelections(editor.Selection{Head: len("ｶﾞ")}, editor.Selection{Anchor: len(n.text), Head: len("ｶﾞ test ")})
+	n.code.SetSelections(editor.Selection{Head: len("ｶﾞ")}, editor.Selection{Anchor: len(n.text()), Head: len("ｶﾞ test ")})
 	tt.Frame()
 	runPalette(t, tt, "half height katakana")
-	if n.text != "ガ test パ" || n.code.SelectedText() != "ガ\nパ" {
-		t.Fatalf("multi-selection: %q %q %q", n.text, n.code.SelectedText(), tt.Texts())
+	if n.text() != "ガ test パ" || n.code.SelectedText() != "ガ\nパ" {
+		t.Fatalf("multi-selection: %q %q %q", n.text(), n.code.SelectedText(), tt.Texts())
 	}
 	tt.Key(ui.Cmd, ui.KeyZ)
 	tt.Frame()
-	if n.text != n.saved.Text {
-		t.Fatalf("undo: %q", n.text)
+	if n.text() != n.saved.Text {
+		t.Fatalf("undo: %q", n.text())
 	}
 	runPalette(t, tt, "word wrap")
 	if !w.wraps(n) {
@@ -105,8 +105,8 @@ func TestCommandPalette(t *testing.T) {
 	}
 	runPalette(t, tt, "select all")
 	runPalette(t, tt, "uppercase")
-	if !strings.Contains(n.text, "TEST") {
-		t.Fatalf("editor command: %q", n.text)
+	if !strings.Contains(n.text(), "TEST") {
+		t.Fatalf("editor command: %q", n.text())
 	}
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyP)
 	tt.Frame()
@@ -467,8 +467,8 @@ func TestConversionShortcuts(t *testing.T) {
 				time.Sleep(5 * time.Millisecond)
 				tt.Frame()
 			}
-			if n.text != sample || n.encoding != c.target {
-				t.Fatalf("got %q encoded as %s", n.text, n.encoding)
+			if n.text() != sample || n.encoding != c.target {
+				t.Fatalf("got %q encoded as %s", n.text(), n.encoding)
 			}
 			out, err := textfile.Encode(n.content())
 			if err != nil {

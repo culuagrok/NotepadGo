@@ -108,14 +108,14 @@ func TestPaperMode(t *testing.T) {
 	if !n.paper || n.settingsOpen {
 		t.Fatal("closing the panel turned off the paper")
 	}
-	if n.edited || n.text != sample || n.code.Buffer.CanUndo() {
+	if n.edited || n.text() != sample || n.code.Buffer.CanUndo() {
 		t.Fatal("styling edited the file")
 	}
 	n.code.Select(0, 0)
 	tt.Type("A")
 	tt.Frame()
-	if n.text != "A"+sample {
-		t.Fatalf("typing after close: %q", n.text)
+	if n.text() != "A"+sample {
+		t.Fatalf("typing after close: %q", n.text())
 	}
 	w.newTab()
 	tt.Frame()
@@ -129,7 +129,7 @@ func TestPaperMode(t *testing.T) {
 	}
 	r := newGroup(g.session).newWorkspace()
 	r.restore()
-	if r.active() == nil || !r.active().paper || r.appearance().Paper != g.normal.Paper || r.active().text != n.text {
+	if r.active() == nil || !r.active().paper || r.appearance().Paper != g.normal.Paper || r.active().text() != n.text() {
 		t.Fatal("session did not restore paper")
 	}
 	tt.Key(ui.Cmd|ui.Alt, ui.KeyP)
@@ -139,7 +139,7 @@ func TestPaperMode(t *testing.T) {
 	}
 	tt.Key(ui.Cmd, ui.KeyZ)
 	tt.Frame()
-	if n.text != sample {
+	if n.text() != sample {
 		t.Fatal("lost undo")
 	}
 	if len(tt.Untracked()) > 0 || len(tt.StaticEffects()) > 0 || len(tt.OwnedWrites()) > 0 {

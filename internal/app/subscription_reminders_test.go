@@ -39,7 +39,7 @@ func TestTrackerReminderControls(t *testing.T) {
 	click("Actions for Music")
 	click("Snooze 1 hour")
 	now := time.Date(2027, 1, 30, 10, 0, 0, 0, time.Local)
-	rows := reminderRows(n.path, n.text, now)
+	rows := reminderRows(n.path, n.text(), now)
 	if len(rows) != 2 || rows[0].item.Name != "Music" {
 		t.Fatalf("rows %v", rows)
 	}
@@ -103,7 +103,7 @@ func TestReminderDeliveryAndRestore(t *testing.T) {
 	if w.active() != n {
 		t.Fatal("click did not focus the background tab")
 	}
-	music := reminderRows(n.path, n.text, now)[0]
+	music := reminderRows(n.path, n.text(), now)[0]
 	rec := g.reminderHistory[music.key]
 	rec.SnoozeUntil = now.Add(time.Hour).Unix()
 	g.setReminder(music.key, rec)
@@ -137,7 +137,7 @@ func TestReminderStaleAndFailedDelivery(t *testing.T) {
 	n := testNote(t, filepath.Join(t.TempDir(), "tracker.md"), actionExample)
 	w.add(n, false)
 	now := time.Date(2027, 1, 30, 10, 0, 0, 0, time.Local)
-	music := reminderRows(n.path, n.text, now)[0]
+	music := reminderRows(n.path, n.text(), now)[0]
 	var calls int
 	fail := errors.New("unavailable")
 	r := reminderRunner{main: func(fn func()) {

@@ -42,7 +42,7 @@ func (w *workspace) convert(c conversion) {
 	if c.decode != nil {
 		input := n.code.SelectedText()
 		if input == "" {
-			input = n.text
+			input = n.text()
 		}
 		go saveDecoded(w.win, c, input)
 		return

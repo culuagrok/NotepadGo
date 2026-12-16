@@ -47,8 +47,8 @@ func TestEditorMovesBetweenWindows(t *testing.T) {
 	nw.Frame()
 	nw.Type("x")
 	nw.Frame()
-	if n.text == "# a\n\ntext\n" {
-		t.Fatalf("typing in the new window changed nothing: %q", n.text)
+	if n.text() == "# a\n\ntext\n" {
+		t.Fatalf("typing in the new window changed nothing: %q", n.text())
 	}
 }
 

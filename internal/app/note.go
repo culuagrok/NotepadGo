@@ -7,6 +7,7 @@ import (
 	"log"
 	"path/filepath"
 	"unicode/utf8"
+	"unsafe"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -32,7 +33,9 @@ type note struct {
 	path string     // the file, "" for an untitled document
 	name string     // the name of an untitled document, as "Untitled 2"
 
-	text       string // the editor's text
+	cachedText string // lazily materialized editor text for textVer
+	textVer    uint64 // buffer version cachedText holds
+	savedInBuf bool   // Buffer's saved rope matches saved.Text
 	encoding   string // the encoding it is saved in, an id of textfile.Encodings
 	lineEnding string // the line ending it is saved with, an id of textfile.LineEndings
 	rev        uint64 // counts changes of text, for the session's backups
@@ -91,16 +94,32 @@ type note struct {
 	// text, whether it is edited, its encoding and line ending, its preview.
 	// The bindings showing them read it (touchView).
 	ver *ui.Signal[uint64]
+	// charVer counts text edits that do not change edited state, so the
+	// status bar's character counter updates without waking unrelated views.
+	charVer *ui.Signal[uint64]
+
+	runeValid   bool
+	runeBuf     *editor.Buffer
+	runeVer     uint64
+	runes       int
+	runeChunks  []runeChunk
+	runeScratch []string
+}
+
+type runeChunk struct {
+	s     string
+	runes int
 }
 
 // newNote returns the note of a file read from path, or of an untitled
 // document when path is "".
 func newNote(path string, f textfile.File, st textfile.Stamp) *note {
-	n := &note{id: newID(), path: path, saved: f, stamp: st, preview: isMarkdown(path),
-		ver: ui.NewSignal[uint64](0), freed: ui.NewSignal[uint64](0), liveTick: ui.NewSignal[uint64](0)}
-	n.text, n.encoding, n.lineEnding = f.Text, f.Encoding, f.EOL
+	n := &note{id: newID(), path: path, saved: f, savedInBuf: true, stamp: st, preview: isMarkdown(path),
+		ver: ui.NewSignal[uint64](0), charVer: ui.NewSignal[uint64](0), freed: ui.NewSignal[uint64](0), liveTick: ui.NewSignal[uint64](0)}
+	n.cachedText, n.encoding, n.lineEnding = f.Text, f.Encoding, f.EOL
 	n.code = newEditor(f.Text)
 	n.seen = n.code.Buffer.Version()
+	n.textVer = n.seen
 	n.code.RenderFindBar = n.renderFindBar
 	n.find = newFindPanel()
 	return n
@@ -130,9 +149,104 @@ func untitledFile() textfile.File {
 	return textfile.File{Encoding: textfile.DefaultEncoding, EOL: textfile.DefaultLineEnding()}
 }
 
+// text returns the editor's current text, flattening the buffer lazily and
+// caching the result for the current buffer version.
+func (n *note) text() string {
+	b := n.code.Buffer
+	v := b.Version()
+	if n.textVer != v {
+		if n.mdDoc != nil && n.mdBuf == b && n.mdDocVer == v {
+			n.cachedText = n.mdSrc
+		} else {
+			n.cachedText = b.String()
+		}
+		n.textVer = v
+	}
+	return n.cachedText
+}
+
+// runeCount returns the UTF-8 character count of n's buffer, scanning only
+// the rope chunks that changed since the previous count.
+func (n *note) runeCount() int {
+	b := n.code.Buffer
+	ver := b.Version()
+	if n.runeValid && n.runeBuf == b && n.runeVer == ver {
+		return n.runes
+	}
+	snap := b.Snapshot()
+	cur := n.runeScratch[:0]
+	snap.Chunks(0, snap.Len(), func(s string) bool {
+		cur = append(cur, s)
+		return true
+	})
+	n.runeScratch = cur
+	if !n.runeValid || n.runeBuf != b {
+		total := 0
+		next := make([]runeChunk, len(cur))
+		for i, s := range cur {
+			rc := utf8.RuneCountInString(s)
+			next[i] = runeChunk{s: s, runes: rc}
+			total += rc
+		}
+		n.runeChunks = next
+		n.runes = total
+		n.runeBuf = b
+		n.runeVer = ver
+		n.runeValid = true
+		clear(cur)
+		return total
+	}
+	sameStr := func(a, b string) bool {
+		return len(a) == len(b) && (len(a) == 0 || unsafe.StringData(a) == unsafe.StringData(b))
+	}
+	prev := n.runeChunks
+	pre := 0
+	for pre < len(prev) && pre < len(cur) && sameStr(prev[pre].s, cur[pre]) {
+		pre++
+	}
+	suf := 0
+	for suf < len(prev)-pre && suf < len(cur)-pre && sameStr(prev[len(prev)-1-suf].s, cur[len(cur)-1-suf]) {
+		suf++
+	}
+	oldMid := 0
+	for i := pre; i < len(prev)-suf; i++ {
+		oldMid += prev[i].runes
+	}
+	midLen := len(cur) - pre - suf
+	totalChunks := len(cur)
+	if totalChunks > cap(prev) {
+		next := make([]runeChunk, totalChunks)
+		copy(next, prev[:pre])
+		copy(next[pre+midLen:], prev[len(prev)-suf:])
+		prev = next
+	} else {
+		oldLen := len(prev)
+		if totalChunks > oldLen {
+			prev = prev[:totalChunks]
+			copy(prev[pre+midLen:], prev[oldLen-suf:oldLen])
+		} else {
+			copy(prev[pre+midLen:], prev[oldLen-suf:oldLen])
+			clear(prev[totalChunks:oldLen])
+			prev = prev[:totalChunks]
+		}
+	}
+	newMid := 0
+	for i := range midLen {
+		s := cur[pre+i]
+		rc := utf8.RuneCountInString(s)
+		prev[pre+i] = runeChunk{s: s, runes: rc}
+		newMid += rc
+	}
+	n.runeChunks = prev
+	n.runes = n.runes - oldMid + newMid
+	n.runeVer = ver
+	clear(cur)
+	return n.runes
+}
+
 // content is what saving n writes.
 func (n *note) content() textfile.File {
-	return textfile.File{Text: n.text, Encoding: n.encoding, EOL: n.lineEnding}
+	return textfile.File{Text: n.text(), Encoding: n.encoding, EOL: n.lineEnding}
 }
 
 // title is the name the tab and the window show.
@@ -144,14 +258,25 @@ func (n *note) title() string {
 }
 
 // updateEdited compares the content with what the file has, so that
-// undoing back to it leaves n unedited.
-func (n *note) updateEdited() { n.edited = n.content() != n.saved }
+// undoing back to it leaves n unedited, using the buffer's persistent rope
+// when its saved snapshot matches n.saved.Text.
+func (n *note) updateEdited() {
+	if n.encoding != n.saved.Encoding || n.lineEnding != n.saved.EOL {
+		n.edited = true
+		return
+	}
+	if n.savedInBuf {
+		n.edited = n.code.Buffer.Modified()
+		return
+	}
+	n.edited = n.code.Buffer.Len() != len(n.saved.Text) || n.text() != n.saved.Text
+}
 
 // load makes f, read from n's file, the content, as reverting does.
 func (n *note) load(f textfile.File, st textfile.Stamp) {
 	n.setText(f.Text)
 	n.encoding, n.lineEnding = f.Encoding, f.EOL
-	n.saved, n.stamp = f, st
+	n.saved, n.savedInBuf, n.stamp = f, true, st
 	n.conflict, n.missing, n.baseLost, n.notice = false, false, false, ""
 	n.disk, n.diskStamp = textfile.File{}, textfile.Stamp{}
 	n.updateEdited()
@@ -275,7 +400,10 @@ func (n *note) statusBar() {
 	ui.Row().Style(s.Padding(4, 10), s.Gap(16)).Children(func() {
 		ui.Text(func() string {
 			n.ver.Get()
-			return fmt.Sprintf("%d characters", utf8.RuneCountInString(n.text))
+			if n.charVer != nil {
+				n.charVer.Get()
+			}
+			return fmt.Sprintf("%d characters", n.runeCount())
 		}).Style(muted, s.Grow(1))
 		ui.Show(func() bool { n.ver.Get(); return n.paper }, func() {
 			ui.ButtonBase().Label("Paper settings").Tooltip("Paper settings").KeepFocus().

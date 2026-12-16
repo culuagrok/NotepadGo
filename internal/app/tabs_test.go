@@ -62,8 +62,8 @@ func TestTabs(t *testing.T) {
 	tt.Type("x")
 	tt.Frame()
 	tt.Frame()
-	if b := w.notes[1]; !b.edited || b.text == "# second\n" || w.notes[0].edited {
-		t.Fatalf("after typing: edited %v %v, text %q", w.notes[0].edited, b.edited, b.text)
+	if b := w.notes[1]; !b.edited || b.text() == "# second\n" || w.notes[0].edited {
+		t.Fatalf("after typing: edited %v %v, text %q", w.notes[0].edited, b.edited, b.text())
 	}
 	tt.MoveTo(ui.Point{X: 450, Y: 250}) // off the tab, whose close button shows × under the pointer
 	tt.Frame()
@@ -74,7 +74,7 @@ func TestTabs(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	if w.notes[1].edited {
-		t.Fatalf("undo leaves the tab edited: %q", w.notes[1].text)
+		t.Fatalf("undo leaves the tab edited: %q", w.notes[1].text())
 	}
 
 	if err := tt.Click("+"); err != nil {
@@ -127,7 +127,7 @@ func TestRemoveAndReplace(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.openNow([]string{path, path})
-	if len(w.notes) != 1 || w.notes[0].path != path || w.notes[0].text != "hello" {
+	if len(w.notes) != 1 || w.notes[0].path != path || w.notes[0].text() != "hello" {
 		t.Fatalf("the file does not replace the empty tab, once: %d tabs, %q", len(w.notes), w.notes[0].path)
 	}
 	w.newTab()
@@ -177,14 +177,14 @@ func TestSession(t *testing.T) {
 		t.Fatalf("restored %d tabs, want 3 (the empty untitled one is dropped)", len(r.notes))
 	}
 	a, b, c := r.notes[0], r.notes[1], r.notes[2]
-	if a.path != saved.path || a.text != "on disk\n" || a.edited || a.conflict {
-		t.Errorf("saved tab: %q %q edited %v conflict %v", a.path, a.text, a.edited, a.conflict)
+	if a.path != saved.path || a.text() != "on disk\n" || a.edited || a.conflict {
+		t.Errorf("saved tab: %q %q edited %v conflict %v", a.path, a.text(), a.edited, a.conflict)
 	}
-	if b.path != changed.path || b.text != "my edit\n" || !b.edited || !b.conflict || b.lineEnding != "crlf" || b.saved.Text != "theirs\n" {
-		t.Errorf("edited tab: %q %q edited %v conflict %v eol %q saved %q", b.path, b.text, b.edited, b.conflict, b.lineEnding, b.saved.Text)
+	if b.path != changed.path || b.text() != "my edit\n" || !b.edited || !b.conflict || b.lineEnding != "crlf" || b.saved.Text != "theirs\n" {
+		t.Errorf("edited tab: %q %q edited %v conflict %v eol %q saved %q", b.path, b.text(), b.edited, b.conflict, b.lineEnding, b.saved.Text)
 	}
-	if c.path != "" || c.name != "Untitled 3" || c.text != "scratch notes" || !c.edited {
-		t.Errorf("untitled tab: %q %q edited %v", c.name, c.text, c.edited)
+	if c.path != "" || c.name != "Untitled 3" || c.text() != "scratch notes" || !c.edited {
+		t.Errorf("untitled tab: %q %q edited %v", c.name, c.text(), c.edited)
 	}
 	if r.active() != c {
 		t.Errorf("the tab shown is %q, want Untitled 3", r.active().title())

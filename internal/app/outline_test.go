@@ -66,7 +66,7 @@ func TestOutline(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	hs := headings(parser.New(parser.Default), md.text)
+	hs := headings(parser.New(parser.Default), md.text())
 	i := slices.IndexFunc(hs, func(h heading) bool { return h.title == "Caching" })
 	if line := md.code.CursorPos().Line; line != hs[i].line {
 		t.Fatalf("after clicking Caching the caret is on line %d, want %d", line, hs[i].line)
@@ -109,11 +109,11 @@ func TestOutline(t *testing.T) {
 		t.Fatal("View > Outline did not show it again")
 	}
 	// The editor, made anew beside it, still edits.
-	before := md.text
+	before := md.text()
 	tt.ClickAt(ui.Point{X: 100, Y: 300})
 	tt.Type("x")
 	tt.Frame()
-	if md.text == before {
+	if md.text() == before {
 		t.Fatal("typing after showing the outline again changed nothing")
 	}
 	w.sticky = true

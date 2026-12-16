@@ -59,7 +59,7 @@ func (w *workspace) openSubscriptionInsights() {
 		}
 		for _, tab := range win.notes {
 			if tab.path == "" || isMarkdown(tab.path) {
-				text := tab.text
+				text := tab.text()
 				if tab.seen != tab.code.Buffer.Version() {
 					text = tab.code.Buffer.String()
 				}

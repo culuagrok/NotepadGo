@@ -133,7 +133,7 @@ func TestLivePreviewTask(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { n.body() })
 	}, 400, 200)
 	tt.Frame()
-	n.code.Select(len(n.text), len(n.text))
+	n.code.Select(len(n.text()), len(n.text()))
 	n.code.Refresh()
 	tt.Frame()
 	if err := tt.Click("Not done"); err != nil {

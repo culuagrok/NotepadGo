@@ -40,8 +40,8 @@ func TestInsertSubscriptionTrackerFormattingAndUndo(t *testing.T) {
 			n := editNote(tc.text, tc.sel)
 			n.insertSubscriptionTracker(now)
 
-			if got := n.code.Buffer.String(); got != tc.wantText || n.text != tc.wantText {
-				t.Fatalf("text = %q (note %q), want %q", got, n.text, tc.wantText)
+			if got := n.code.Buffer.String(); got != tc.wantText || n.text() != tc.wantText {
+				t.Fatalf("text = %q (note %q), want %q", got, n.text(), tc.wantText)
 			}
 			gotSel := n.code.Selection()
 			if !gotSel.Empty() || gotSel.Head != tc.wantCaret {

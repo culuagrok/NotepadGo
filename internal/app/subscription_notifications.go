@@ -115,7 +115,7 @@ func (r *reminderRunner) check(ctx context.Context, g *group, lead int, now time
 			}
 			for _, n := range w.notes {
 				if n.path == "" || isMarkdown(n.path) {
-					docs = append(docs, reminderDocument{n.id, n.reminderSource(), n.text, n.rev})
+					docs = append(docs, reminderDocument{n.id, n.reminderSource(), n.text(), n.rev})
 				}
 			}
 		}
