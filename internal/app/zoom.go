@@ -82,11 +82,9 @@ func (w *workspace) wheelZoom(ev ui.ScrollEvent) bool {
 		return true
 	}
 	w.zoomScroll += ev.DY
-	for ; w.zoomScroll <= -zoomScrollStep; w.zoomScroll += zoomScrollStep {
-		w.zoomIn()
-	}
-	for ; w.zoomScroll >= zoomScrollStep; w.zoomScroll -= zoomScrollStep {
-		w.zoomOut()
+	if steps := int(-w.zoomScroll / zoomScrollStep); steps != 0 {
+		w.zoomScroll += float32(steps) * zoomScrollStep
+		w.zoom(steps)
 	}
 	return true
 }

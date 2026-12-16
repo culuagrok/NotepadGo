@@ -111,13 +111,18 @@ func (n *note) settingsPanel(k backgroundGroup) {
 func (w *workspace) paperSample() {
 	sample := ui.Box().Style(s.Width(s.Fill), s.Height(59), s.Radius(7), s.Overflow(s.Clip), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 	var glyphs []ui.Glyph
+	var shapedFamily string
+	var shaped bool
 	ui.Effect(func() {
 		a := w.trackedAppearance()
 		family := a.Paper.Font
 		if family == "" {
 			family = a.FontFamily
 		}
-		glyphs = ui.Shape("Nét chữ, nết người", ui.Font{Family: family, Size: 22})
+		if !shaped || family != shapedFamily {
+			glyphs = ui.Shape("Nét chữ, nết người", ui.Font{Family: family, Size: 22})
+			shapedFamily, shaped = family, true
+		}
 		sample.Repaint()
 	})
 	sample.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -132,6 +137,8 @@ func paperHeading(title string) {
 }
 
 func (w *workspace) patternPicker() {
+	sheet := ui.NewMemo(func() string { return w.trackedAppearance().Paper.Sheet })
+	swatches := make([]ui.Element, 0, len(paperPatterns))
 	ui.Column().Style(s.Gap(6)).Children(func() {
 		for i := 0; i < len(paperPatterns); i += 3 {
 			ui.Row().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
@@ -162,11 +169,17 @@ func (w *workspace) patternPicker() {
 									}
 									v.draw(p, r, step, 4, 5, backgroundPicture{})
 								})
-							ui.Effect(func() { w.trackedAppearance(); swatch.Repaint() })
+							swatches = append(swatches, swatch)
 							ui.Text(pat.label).Style(s.FontSize(12), s.SingleLine(true))
 						}).OnClick(func() { v := w.appearance().Paper; v.Pattern = pat.id; w.setPaperStyle(v) })
 				}
 			})
+		}
+	})
+	ui.Effect(func() {
+		sheet.Get()
+		for _, sw := range swatches {
+			sw.Repaint()
 		}
 	})
 }
