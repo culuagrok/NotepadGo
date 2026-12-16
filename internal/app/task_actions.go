@@ -64,7 +64,7 @@ func (n *note) taskAction(start, end int, version uint64, action string, it task
 		if stale() {
 			return errors.New("The note changed. Reopen the tracker.")
 		}
-		table := n.code.Buffer.String()[start:end]
+		table := n.code.Buffer.Slice(start, end)
 		out, err := task.Rewrite(table, it, next)
 		if err != nil {
 			return err

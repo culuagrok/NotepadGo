@@ -231,21 +231,63 @@ func Complete(it Item, now time.Time) Item {
 		it.Done = day(now).Format(time.DateOnly)
 		return it
 	}
-	next := it.At
-	for k := 1; k <= 100000; k++ {
-		// Count months from the original date so Jan 31 stays the 31st
-		// where a month has one.
-		switch it.Rule.Unit {
-		case "month":
-			next = addMonths(it.At, k*it.Rule.N)
-		case "year":
-			next = addMonths(it.At, 12*k*it.Rule.N)
-		default:
+	nowLocal := now.In(it.At.Location())
+	nowDay := day(nowLocal)
+	after := func(t time.Time) bool {
+		if it.Timed {
+			return t.After(now)
+		}
+		return day(t).After(nowDay)
+	}
+	var next time.Time
+	switch it.Rule.Unit {
+	case "day", "week":
+		stepDays := it.Rule.N
+		if it.Rule.Unit == "week" {
+			stepDays *= 7
+		}
+		k := 1
+		if diff := int(nowDay.Sub(day(it.At)).Hours() / 24); diff > 0 {
+			k = max(1, diff/stepDays)
+		}
+		next = it.At.AddDate(0, 0, k*stepDays)
+		for !after(next) {
+			next = next.AddDate(0, 0, stepDays)
+		}
+	case "weekday":
+		next = it.At
+		if nowDay.After(day(next)) {
+			// Jump to the day before nowLocal (keeping the time of day) so
+			// stepping lands on the exact first weekday after now.
+			y, m, d := nowLocal.Date()
+			next = time.Date(y, m, d-1, it.At.Hour(), it.At.Minute(), 0, 0, it.At.Location())
+		}
+		next = it.Rule.step(next)
+		for !after(next) {
 			next = it.Rule.step(next)
 		}
-		if it.Timed && next.After(now) || !it.Timed && day(next).After(day(now.In(next.Location()))) {
-			break
+	case "month", "year":
+		stepMonths := it.Rule.N
+		if it.Rule.Unit == "year" {
+			stepMonths *= 12
 		}
+		y0, m0, _ := it.At.Date()
+		y1, m1, _ := nowLocal.Date()
+		k := 1
+		if diff := (y1-y0)*12 + int(m1-m0); diff > 0 {
+			k = max(1, diff/stepMonths)
+		}
+		// Count months from the original date so Jan 31 stays the 31st
+		// where a month has one.
+		for {
+			next = addMonths(it.At, k*stepMonths)
+			if after(next) {
+				break
+			}
+			k++
+		}
+	default:
+		next = it.Rule.step(it.At)
 	}
 	it.At = next
 	it.Due = FormatDue(next, it.Timed, it.Due)

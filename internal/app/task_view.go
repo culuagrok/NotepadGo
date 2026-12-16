@@ -44,8 +44,7 @@ func taskColor(level task.Level) s.Color {
 }
 
 // taskSummary is the line under the title, e.g. "1 overdue · 2 due today".
-func taskSummary(rep task.Report, now time.Time) (string, s.Color) {
-	open := rep.Open()
+func taskSummary(open []task.Item, total int, now time.Time) (string, s.Color) {
 	overdue, today := 0, 0
 	for _, it := range open {
 		switch _, level := task.Left(it, now); level {
@@ -56,7 +55,7 @@ func taskSummary(rep task.Report, now time.Time) (string, s.Color) {
 		}
 	}
 	switch {
-	case len(rep.Items) == 0:
+	case total == 0:
 		return "", s.Palette.TextMuted
 	case len(open) == 0:
 		return "All done", s.Palette.Success
@@ -80,7 +79,14 @@ func taskHeight(rep task.Report, size float32, showDone bool) float32 {
 	if len(rep.Errors) > 0 {
 		h += 18 + float32(len(rep.Errors))*18
 	}
-	open, done := len(rep.Open()), len(rep.Finished())
+	open, done := 0, 0
+	for _, it := range rep.Items {
+		if it.Completed() {
+			done++
+		} else {
+			open++
+		}
+	}
 	if open == 0 && len(rep.Errors) == 0 {
 		h += 32
 	}
@@ -113,7 +119,7 @@ func taskView(rep task.Report, size float32, tr taskTracker) {
 					ui.Text("Tasks").Style(s.FontSize(max(size, 12)), s.FontWeight(s.Semibold), s.NoShrink(true))
 					ui.Text(strconv.Itoa(len(open))).Style(s.FontSize(smallSize), s.TextColor(s.Palette.TextMuted))
 				})
-				if text, color := taskSummary(rep, tr.now); text != "" {
+				if text, color := taskSummary(open, len(rep.Items), tr.now); text != "" {
 					ui.Text(text).Style(s.FontSize(smallSize), s.TextColor(color), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 				}
 			})
@@ -224,35 +230,41 @@ func taskRow(it task.Item, divider bool, rowSize, smallSize, badgeSize float32, 
 		row.ContextMenu(menu)
 		tr.hover.bind(row, menu)
 	}
-	left, level := task.Left(it, tr.now)
+	completed := it.Completed()
+	var left string
+	var level task.Level
+	if !completed {
+		left, level = task.Left(it, tr.now)
+	}
 	row.Children(func() {
 		taskCheck(it, tr)
 		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 			name := s.Of(s.FontSize(rowSize), s.FontWeight(s.Medium), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
-			if it.Completed() {
+			if completed {
 				name = s.Of(name, s.Strikethrough(true), s.TextColor(s.Palette.TextMuted), s.FontWeight(400))
 			}
 			ui.Text(it.Name).Tooltip(it.Name).Style(name)
-			when := task.When(it, tr.now)
-			if it.Completed() {
-				when = "Done " + it.Done
-				if _, _, ok := task.ParseDue(it.Done, time.Local); !ok {
-					when = ""
+			var when, repeat string
+			if completed {
+				if _, _, ok := task.ParseDue(it.Done, time.Local); ok {
+					when = "Done " + it.Done
 				}
+			} else {
+				when = task.When(it, tr.now)
+				repeat = it.Rule.Label()
 			}
-			repeat := it.Rule.Label()
-			if when == "" && (repeat == "" || it.Completed()) {
+			if when == "" && repeat == "" {
 				return
 			}
 			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
 				if when != "" {
 					color := s.Palette.TextMuted
-					if !it.Completed() {
+					if !completed {
 						color = taskColor(level)
 					}
 					ui.Text(when).Style(s.FontSize(smallSize), s.FontFeatures("tnum"), s.TextColor(color), s.SingleLine(true), s.NoShrink(true))
 				}
-				if repeat != "" && !it.Completed() {
+				if repeat != "" {
 					ui.Row().Style(s.Align(s.Center), s.Gap(3), s.MinWidth(0)).Children(func() {
 						ui.Icon(taskIcons().repeat).Style(s.Width(11), s.Height(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 						ui.Text(repeat).Style(s.FontSize(smallSize), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))

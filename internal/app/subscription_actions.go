@@ -30,7 +30,7 @@ func (n *note) subscriptionAction(start, end int, version uint64, action string,
 		return
 	}
 	if action == "insights" {
-		dialog.insights.Set(&insightsSource{table: n.code.Buffer.String()[start:end]})
+		dialog.insights.Set(&insightsSource{table: n.code.Buffer.Slice(start, end)})
 		return
 	}
 	if n.reminderAction(start, action, it) {
@@ -40,7 +40,7 @@ func (n *note) subscriptionAction(start, end int, version uint64, action string,
 		if stale() {
 			return errors.New("The note changed. Reopen the tracker.")
 		}
-		table := n.code.Buffer.String()[start:end]
+		table := n.code.Buffer.Slice(start, end)
 		out, err := subscription.Rewrite(table, it, next)
 		if err != nil {
 			return err
