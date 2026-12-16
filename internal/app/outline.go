@@ -90,16 +90,18 @@ func (n *note) docView() {
 // headings returns the headings of src, in order.
 func headings(d *parser.Document, src string) []heading {
 	d.Set(src)
+	return headingsFrom(d, buildLineIndex(src, lineIndex{}))
+}
+
+func headingsFrom(d *parser.Document, li lineIndex) []heading {
 	var hs []heading
-	line, at := 0, 0 // the line of offset at
+	lc := lineCursor{li: li}
 	for i := 1; i < d.Len(); i++ {
 		bl := d.Block(i)
 		if bl.Kind != parser.Heading {
 			continue
 		}
-		line += strings.Count(src[at:bl.Start], "\n")
-		at = bl.Start
-		hs = append(hs, heading{level: bl.Level, title: headingTitle(d.Inlines(i)), line: line})
+		hs = append(hs, heading{level: bl.Level, title: headingTitle(d.Inlines(i)), line: lc.lineOf(bl.Start)})
 	}
 	return hs
 }
@@ -137,13 +139,26 @@ func (n *note) jumpTo(h heading) {
 // that there are none.
 func (n *note) outlineView() {
 	t := ui.Untrack(ui.Current().Theme)
-	doc := parser.New(parser.Default)
+	bufVer := ui.NewMemo(func() uint64 { return n.code.Version() })
 	hs := ui.NewMemoFunc(func() []heading {
-		n.code.Version()
-		return headings(doc, n.code.Buffer.String())
+		bufVer.Get()
+		d, _, li := n.parsedMarkdown()
+		return headingsFrom(d, li)
 	}, slices.Equal)
-	cur := ui.NewMemo(func() int {
-		return current(hs.Get(), n.code.Buffer.Pos(n.code.Selection().Head).Line)
+	curLine := ui.NewMemo(func() int {
+		list := hs.Get()
+		head := n.code.Selection().Head
+		var line int
+		if n.mdDoc != nil && n.mdBuf == n.code.Buffer && n.mdDocVer == bufVer.Get() {
+			line = n.mdLines.lineOf(head)
+		} else {
+			line = n.code.Buffer.Pos(head).Line
+		}
+		i := current(list, line)
+		if i < 0 {
+			return -1
+		}
+		return list[i].line
 	})
 	top := ui.NewMemo(func() int {
 		m := 6
@@ -170,9 +185,8 @@ func (n *note) outlineView() {
 			})
 			ui.ScrollView().Key("outline-scroll").Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(0, t.Space(1), t.Space(2))).Children(func() {
-					idx := func(h heading) int { return slices.Index(hs.Peek(), h) }
 					ui.For(hs, func(h heading) heading { return h }, func(h heading) {
-						on := func() bool { return cur.Get() == idx(h) }
+						on := func() bool { return curLine.Get() == h.line }
 						ui.ButtonBase().Label(h.title).Tooltip(h.title).KeepFocus().
 							Style(s.Width(s.Fill), s.Radius(t.Radius-2), s.Direction(s.Horizontal), s.Justify(s.Start), s.Align(s.Center),
 								s.Padding(t.Space(1), t.Space(2), t.Space(1), t.Space(2)+float32(h.level-top.Peek())*t.Space(3)),
