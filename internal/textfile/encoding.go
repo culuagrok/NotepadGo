@@ -85,12 +85,13 @@ func DecodeText(b []byte, id string) (string, error) {
 	if id == "utf-7" {
 		return decodeUTF7(string(b))
 	}
-	e := EncodingByID(id)
-	// Decoders of the BOM-aware Unicode encodings remove the BOM; strip it
-	// for plain UTF-8 too.
-	if id == "utf-8" {
+	if id == "utf-8" || id == "utf-8-bom" {
 		b = bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF})
+		if utf8.Valid(b) {
+			return string(b), nil
+		}
 	}
+	e := EncodingByID(id)
 	out, err := e.Enc.NewDecoder().Bytes(b)
 	if err != nil {
 		return "", fmt.Errorf("decoding as %s: %w", e.Label, err)
@@ -103,6 +104,15 @@ func DecodeText(b []byte, id string) (string, error) {
 func EncodeText(s, id string) ([]byte, error) {
 	if id == "utf-7" {
 		return encodeUTF7(s), nil
+	}
+	if id == "utf-8" && utf8.ValidString(s) {
+		return []byte(s), nil
+	}
+	if id == "utf-8-bom" && utf8.ValidString(s) {
+		out := make([]byte, 3+len(s))
+		out[0], out[1], out[2] = 0xEF, 0xBB, 0xBF
+		copy(out[3:], s)
+		return out, nil
 	}
 	e := EncodingByID(id)
 	out, err := e.Enc.NewEncoder().Bytes([]byte(s))

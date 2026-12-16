@@ -4,36 +4,96 @@ import (
 	"encoding/base64"
 	"errors"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 func DecodeBase64(text string) ([]byte, error) {
-	text = strings.Join(strings.Fields(text), "")
-	if text == "" {
+	clean := make([]byte, 0, len(text))
+	hasPad := false
+	for i := 0; i < len(text); {
+		c := text[i]
+		if c < utf8.RuneSelf {
+			switch c {
+			case ' ', '\t', '\n', '\r', '\v', '\f':
+			default:
+				if c == '=' {
+					hasPad = true
+				}
+				clean = append(clean, c)
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(text[i:])
+		if !unicode.IsSpace(r) {
+			clean = append(clean, text[i:i+size]...)
+		}
+		i += size
+	}
+	if len(clean) == 0 {
 		return nil, errors.New("empty Base64 input")
 	}
-	codec := base64.StdEncoding
-	if !strings.Contains(text, "=") {
-		codec = base64.RawStdEncoding
+	codec := base64.RawStdEncoding
+	if hasPad {
+		codec = base64.StdEncoding
 	}
-	return codec.Strict().DecodeString(text)
+	codec = codec.Strict()
+	out := make([]byte, codec.DecodedLen(len(clean)))
+	n, err := codec.Decode(out, clean)
+	if err != nil {
+		return nil, err
+	}
+	return out[:n], nil
+}
+
+// nextLine returns the next line from s (breaking on CRLF, LF or CR) and the
+// remaining text.
+func nextLine(s string) (line, rest string, ok bool) {
+	if len(s) == 0 {
+		return "", "", false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\n' {
+			return s[:i], s[i+1:], true
+		}
+		if s[i] == '\r' {
+			if i+1 < len(s) && s[i+1] == '\n' {
+				return s[:i], s[i+2:], true
+			}
+			return s[:i], s[i+1:], true
+		}
+	}
+	return s, "", true
 }
 
 // DecodeUU accepts a traditional begin/end block or just its data lines.
 // Never take a destination or file mode from untrusted encoded text.
 func DecodeUU(text string) ([]byte, error) {
 	invalid := errors.New("invalid or truncated uuencoded data")
-	lines := strings.Split(NormalizeLineEndings(text), "\n")
 	wrapped := false
-	for i, line := range lines {
+	scan := text
+	for {
+		line, rest, ok := nextLine(scan)
+		if !ok {
+			scan = text
+			break
+		}
 		if strings.HasPrefix(line, "begin ") {
-			lines = lines[i+1:]
+			scan = rest
 			wrapped = true
 			break
 		}
+		scan = rest
 	}
-	var out []byte
+	out := make([]byte, 0, len(scan)*3/4)
 	ended := false
-	for _, line := range lines {
+	for {
+		line, rest, ok := nextLine(scan)
+		if !ok {
+			break
+		}
+		scan = rest
 		if line == "" {
 			continue
 		}
@@ -57,7 +117,7 @@ func DecodeUU(text string) ([]byte, error) {
 		}
 		for len(line) > 0 {
 			var v uint32
-			for i := 0; i < 4; i++ {
+			for i := range 4 {
 				if line[i] < 32 || line[i] > 96 {
 					return nil, invalid
 				}

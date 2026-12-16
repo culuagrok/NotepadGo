@@ -8,10 +8,19 @@ import (
 	"unicode/utf16"
 )
 
+var utf7Base64 = func() [256]bool {
+	var t [256]bool
+	for _, c := range []byte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") {
+		t[c] = true
+	}
+	return t
+}()
+
 // RFC 2152 uses unpadded Base64 of UTF-16BE between '+' and '-'.
 // It differs from the modified UTF-7 used by IMAP.
 func encodeUTF7(s string) []byte {
-	var out, shifted []byte
+	out := make([]byte, 0, len(s))
+	var shifted []byte
 	flush := func() {
 		if len(shifted) == 0 {
 			return
@@ -43,6 +52,9 @@ func encodeUTF7(s string) []byte {
 func decodeUTF7(s string) (string, error) {
 	invalid := errors.New("invalid UTF-7 sequence")
 	var out strings.Builder
+	out.Grow(len(s))
+	codec := base64.RawStdEncoding.Strict()
+	var buf []byte
 	for len(s) > 0 {
 		c := s[0]
 		s = s[1:]
@@ -59,13 +71,18 @@ func decodeUTF7(s string) (string, error) {
 			continue
 		}
 		n := 0
-		for n < len(s) && strings.IndexByte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", s[n]) >= 0 {
+		for n < len(s) && utf7Base64[s[n]] {
 			n++
 		}
-		b, err := base64.RawStdEncoding.Strict().DecodeString(s[:n])
-		if err != nil || len(b) == 0 || len(b)%2 != 0 {
+		need := codec.DecodedLen(n)
+		if cap(buf) < need {
+			buf = make([]byte, need)
+		}
+		m, err := codec.Decode(buf[:need], []byte(s[:n]))
+		if err != nil || m == 0 || m%2 != 0 {
 			return "", invalid
 		}
+		b := buf[:m]
 		for len(b) > 0 {
 			r := rune(binary.BigEndian.Uint16(b))
 			b = b[2:]
