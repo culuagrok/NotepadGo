@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1
+
+- Faster typing and scrolling in long notes: Markdown live preview, the outline, multi-cursor edits, Paper Mode and trackers do less work on each keystroke and pointer move, and opening files in other encodings is quicker.
+
 ## 1.6.0
 
 - Keep your unsaved edits when another program or person changes the same file. NotepadGo checks open files every 2 seconds and merges their changes into yours when they touch other lines, as one step you can undo. When both changed the same lines, a banner offers Merge, which marks each clashing part with `<<<<<<< yours`, `=======` and `>>>>>>> on disk` for you to settle, Keep Mine, Save As… or Revert. Saving merges first and only asks when parts clash.
