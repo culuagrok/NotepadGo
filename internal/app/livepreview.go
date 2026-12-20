@@ -12,8 +12,8 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 
 	"notepad/internal/account"
-	"notepad/internal/task"
 	"notepad/internal/subscription"
+	"notepad/internal/task"
 )
 
 // The live preview (View > Markdown Preview, Ctrl+Shift+V) shows Markdown
@@ -467,14 +467,15 @@ func (n *note) applyLive(c liveConfig, ver uint64, caretSpans []lineRange, hover
 	if !c.on {
 		*prev = liveApplied{}
 		if len(n.code.Replacements()) == 0 && len(n.code.Blocks()) == 0 &&
-			len(n.code.LineStyles()) == 0 && len(n.code.LineBackgrounds) == 0 &&
+			len(n.code.LineStyles()) == 0 && len(n.liveLines) == 0 &&
 			len(n.code.TextBackgrounds) == 0 {
 			return
 		}
 		n.code.SetReplacements(nil)
 		n.code.SetBlocks(nil)
 		n.code.SetLineStyles(nil)
-		n.code.LineBackgrounds = nil
+		n.liveLines = nil
+		n.composeLineBackgrounds()
 		n.code.TextBackgrounds = nil
 		n.code.Refresh()
 		return
@@ -522,7 +523,7 @@ func (n *note) applyLive(c liveConfig, ver uint64, caretSpans []lineRange, hover
 	if !prev.valid && len(m.repls) == 0 && len(n.code.Replacements()) == 0 &&
 		len(m.blocks) == 0 && len(n.code.Blocks()) == 0 &&
 		len(m.styles) == 0 && len(n.code.LineStyles()) == 0 &&
-		len(m.lines) == 0 && len(n.code.LineBackgrounds) == 0 &&
+		len(m.lines) == 0 && len(n.liveLines) == 0 &&
 		len(m.spans) == 0 && len(n.code.TextBackgrounds) == 0 {
 		prev.valid, prev.cfg, prev.ver, prev.srcLen = true, c, ver, len(n.mdSrc)
 		prev.carets = append(prev.carets[:0], caretSpans...)
@@ -557,7 +558,8 @@ func (n *note) applyLive(c liveConfig, ver uint64, caretSpans []lineRange, hover
 	}
 	if linesChanged {
 		prev.lines = append(prev.lines[:0], m.lines...)
-		n.code.LineBackgrounds = prev.lines
+		n.liveLines = prev.lines
+		n.composeLineBackgrounds()
 	}
 	if spansChanged {
 		prev.spans = append(prev.spans[:0], m.spans...)

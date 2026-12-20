@@ -71,17 +71,19 @@ type note struct {
 	showDoneTasks bool
 	// subSummaryHidden hides the totals under subscription trackers' titles.
 	subSummaryHidden bool
-	preview          bool               // the Markdown live preview shows
-	peakDetails      bool               // peak-hours cards show their schedule, not only the rate
-	md               markdown.Options   // how the live preview draws tables and pictures
-	mdDoc            *parser.Document   // the text parsed, for the live preview
-	mdBuf            *editor.Buffer     // the buffer mdDoc was parsed from
-	mdDocVer         uint64             // the buffer version mdDoc holds
-	mdSrc            string             // the flat source mdDoc holds
-	mdLines          lineIndex          // newline offsets of mdSrc
-	liveTick         *ui.Signal[uint64] // counts live-preview timer and snooze refreshes
-	post             func(func())       // runs a function on the main thread, once the editor shows
-	width            ui.Reader[ui.Size] // the size of the editor, as last laid out
+	preview          bool                    // the Markdown live preview shows
+	peakDetails      bool                    // peak-hours cards show their schedule, not only the rate
+	md               markdown.Options        // how the live preview draws tables and pictures
+	mdDoc            *parser.Document        // the text parsed, for the live preview
+	mdBuf            *editor.Buffer          // the buffer mdDoc was parsed from
+	mdDocVer         uint64                  // the buffer version mdDoc holds
+	mdSrc            string                  // the flat source mdDoc holds
+	mdLines          lineIndex               // newline offsets of mdSrc
+	liveTick         *ui.Signal[uint64]      // counts live-preview timer and snooze refreshes
+	post             func(func())            // runs a function on the main thread, once the editor shows
+	liveLines        []editor.LineBackground // the live preview's fills of code blocks
+	stripes          lineStripes             // View > Alternate Line Colors (stripes.go)
+	width            ui.Reader[ui.Size]      // the size of the editor, as last laid out
 
 	// The editor shows in one window at a time, its state bound to the
 	// window it was made in: a window that comes to show n while another

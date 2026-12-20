@@ -62,6 +62,7 @@ func syncMenus(n *note) {
 	check("md-preview", n.preview)
 	check("word-wrap", n.ws.wraps(n))
 	check("outline", n.ws.group().outlineOn())
+	check("line-stripes", n.ws.group().lineStripes)
 	check("paper", n.paper)
 	check(newModeItem(n.ws.group().newMode), true)
 	check("sticky", n.ws.sticky)
@@ -369,6 +370,12 @@ func appMenuItems(current string) []*mygo.MenuItem {
 				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
 					if w := workspaceOf(win); w != nil {
 						w.toggleOutline()
+					}
+				}},
+			{ID: "line-stripes", Label: "Alternate Line Colors", Type: mygo.MenuItemCheckbox,
+				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+					if w := workspaceOf(win); w != nil {
+						w.toggleLineStripes()
 					}
 				}},
 			mygo.Separator(),

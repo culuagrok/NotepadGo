@@ -54,6 +54,9 @@ type group struct {
 	wrap           *bool  // View > Word Wrap for every tab; nil: Markdown only
 	newMode        string // File > New Note Mode: modePlain, modeMarkdown or modePaper
 	outline        *bool  // View > Outline for every window; nil: on
+	lineStripes    bool   // View > Alternate Line Colors for every tab
+	oddLineColor   string // fill of lines 1, 3, 5…: "", "auto" or a hex color
+	evenLineColor  string // fill of lines 2, 4, 6…: "", "auto" or a hex color
 	normal, sticky editorAppearance
 	backgrounds    backgroundSet
 	pictures       map[string]*backgroundPicture
@@ -77,7 +80,7 @@ var notepad *group
 
 func newGroup(s *session) *group {
 	defaults := editorAppearance{Paper: defaultPaper()}
-	return &group{session: s, normal: defaults, sticky: defaults, pictures: make(map[string]*backgroundPicture), ver: ui.NewSignal[uint64](0), outlineWidth: ui.NewSignal[float32](outlineWidth)}
+	return &group{session: s, normal: defaults, sticky: defaults, evenLineColor: "auto", pictures: make(map[string]*backgroundPicture), ver: ui.NewSignal[uint64](0), outlineWidth: ui.NewSignal[float32](outlineWidth)}
 }
 
 // newWorkspace adds a workspace to g, without its window yet.

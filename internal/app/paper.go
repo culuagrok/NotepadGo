@@ -178,7 +178,9 @@ func (n *note) paperSheet(content func()) {
 				scroll.Update(inc)
 			}
 		}
-		return n.editorInput(ev)
+		taken := n.editorInput(ev)
+		n.syncStripes(-1) // the lines shown before this event: the margin covers its scroll
+		return taken
 	}
 	ui.OnCleanup(func() { n.code.OnInput = nil })
 	sheet.Draw(func(p *ui.Painter, r ui.Rect) {

@@ -150,6 +150,7 @@ type editorLook struct {
 	// does.
 	live        bool
 	transparent bool
+	stripes     stripeColors // View > Alternate Line Colors; none in paper mode
 }
 
 // look is the editor's look for n now.
@@ -173,6 +174,9 @@ func (n *note) look() editorLook {
 		}
 	} else {
 		look.transparent = n.background().Path != ""
+		if n.ws != nil {
+			look.stripes = n.ws.group().stripeColors()
+		}
 	}
 	return look
 }
@@ -212,6 +216,7 @@ func (n *note) applyLook(l editorLook) {
 		n.code.NoFolding = true
 		n.code.SoftWrap = true
 	}
+	n.setStripeColors(l.stripes)
 	n.syncPath()
 }
 
@@ -249,6 +254,7 @@ func (n *note) editorPane() {
 	n.mountAccountDialog()
 	n.mountTaskDialog()
 	n.livePreview()
+	n.followStripes()
 	ui.Watch(n.code.Version, func(uint64, uint64) { n.syncText() })
 	ui.Watch(func() editorLook {
 		n.ver.Get()

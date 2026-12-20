@@ -33,6 +33,11 @@ func (s setting) validate(v any) error {
 		if len(s.choices) > 0 && !slices.Contains(s.choices, x) {
 			return fmt.Errorf("choose %s", strings.Join(s.choices, ", "))
 		}
+		if strings.HasSuffix(s.key, "LineColor") && x != "" && x != "auto" {
+			if _, err := style.ParseHex(x); err != nil {
+				return fmt.Errorf("use auto, a hex color like #80808018, or leave it blank")
+			}
+		}
 		if strings.HasSuffix(s.key, ".ink") || strings.HasSuffix(s.key, ".sheet") {
 			if _, err := style.ParseHex(x); err != nil {
 				return fmt.Errorf("use a hex color like #254792")
@@ -139,6 +144,11 @@ func (g *group) definitions() []setting {
 	add("editor.autoClose", "Auto-close brackets", "Insert matching brackets and quotes as you type.", true)
 	add("editor.indentGuides", "Indent guides", "Draw a vertical guide at each indentation level.", true)
 	add("editor.activeLine", "Highlight active line", "Highlight lines containing a caret.", true)
+	s = add("editor.lineStripes", "Alternate line colors", "Tint odd and even lines differently to make rows easier to follow. Not shown in Paper Mode.", false)
+	s.read = func() any { return g.lineStripes }
+	s.apply = func(v any) { g.lineStripes = v.(bool) }
+	str("editor.oddLineColor", "Odd line color", "Fill of lines 1, 3, 5… with alternate line colors: auto for a light tint of the accent color, a hex color such as #80808018 (the last two digits are opacity), or blank for none.", &g.oddLineColor, "")
+	str("editor.evenLineColor", "Even line color", "Fill of lines 2, 4, 6… with alternate line colors: auto for a light tint of the accent color, a hex color such as #80808018 (the last two digits are opacity), or blank for none.", &g.evenLineColor, "auto")
 	add("editor.folding", "Code folding", "Show controls to collapse sections of code.", true)
 	add("editor.scrollPastEnd", "Scroll past end", "Allow scrolling below the final line.", true)
 	number("editor.scrollMargin", "Scroll margin", "Lines to keep around the cursor. Use 0 for the default or −1 for none.", 0, -1, 100)
