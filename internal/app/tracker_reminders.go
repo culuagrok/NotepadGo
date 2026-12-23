@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 
 	"notepad/internal/account"
+	"notepad/internal/kanban"
 	"notepad/internal/subscription"
 	"notepad/internal/task"
 )
@@ -20,6 +21,8 @@ var reminderTitles = map[string]string{
 	"expired":      "Account expired",
 	"task":         "Task due",
 	"overdue":      "Task overdue",
+	"card":         "Card due",
+	"card-overdue": "Card overdue",
 }
 
 // clip shortens a name for a notification line.
@@ -33,14 +36,15 @@ func clip(name string) string {
 
 // allReminderRows lists every row that can remind in a document:
 // subscriptions and accounts the chosen days before and on their date,
-// open tasks at their due time.
+// open tasks and kanban cards outside the done lane at their due time.
 func allReminderRows(source, text string, now time.Time) []reminderRow {
 	rows := reminderRows(source, text, now)
 	if !strings.Contains(text, "<!--") {
 		return rows
 	}
 	hasAccounts, hasTasks := strings.Contains(text, "accounts"), strings.Contains(text, "tasks")
-	if !hasAccounts && !hasTasks {
+	hasKanban := strings.Contains(text, "kanban")
+	if !hasAccounts && !hasTasks && !hasKanban {
 		return rows
 	}
 	d := parser.New(markdownSyntax)
@@ -93,6 +97,30 @@ func allReminderRows(source, text string, now time.Time) []reminderRow {
 				at := task.RemindAt(it)
 				rows = append(rows, reminderRow{
 					start: start, kind: kind, key: key("task", source, it.Name, it.Due),
+					line: clip(it.Name) + " · " + left + " (" + it.Due + ")",
+					due: func(_ int, now time.Time, st subscription.ReminderState) bool {
+						return subscription.DueAt(at, now, st)
+					},
+					sent: func(int, time.Time) subscription.ReminderState { return subscription.DeliveredAt() },
+				})
+			}
+		} else if table, lanes := kanbanTable(d, bl); table != nil && hasKanban {
+			start := strings.LastIndexByte(text[:table.Start], '\n') + 1
+			rep := kanban.FromTable(d, bl.Next, lanes, now)
+			for _, it := range rep.Items {
+				if !it.Dated() || rep.Done(it.Lane) {
+					continue
+				}
+				// A card keeps its reminder as it moves between open lanes.
+				t := it.Task()
+				left, level := task.Left(t, now)
+				kind := "card"
+				if level == task.Overdue {
+					kind = "card-overdue"
+				}
+				at := task.RemindAt(t)
+				rows = append(rows, reminderRow{
+					start: start, kind: kind, key: key("kanban", source, it.Name, it.Due),
 					line: clip(it.Name) + " · " + left + " (" + it.Due + ")",
 					due: func(_ int, now time.Time, st subscription.ReminderState) bool {
 						return subscription.DueAt(at, now, st)

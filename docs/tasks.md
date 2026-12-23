@@ -55,7 +55,7 @@ Click **+ Add** for a new task. Open **…** beside a task, or right-click it, t
 
 ## Reminders
 
-Click the bell beside **+ Add** and choose any option other than **Off** to get a desktop alert when a task is due: at its time, or at 09:00 on its date when it has no time. The setting is shared with [subscription reminders](subscriptions.md#desktop-reminders) and [account reminders](accounts.md#reminders). For tasks, the number of days only matters to those other trackers. Reminders start **off**.
+Click the bell beside **+ Add** and choose any option other than **Off** to get a desktop alert when a task is due: at its time, or at 09:00 on its date when it has no time. The setting is shared with [subscription reminders](subscriptions.md#desktop-reminders), [account reminders](accounts.md#reminders) and [Kanban card reminders](kanban.md#reminders). For tasks, the number of days only matters to subscriptions and accounts. Reminders start **off**.
 
 - Each due date gets one alert. If the app wasn't running then, the alert comes when it next sees the task, marked overdue.
 - Checking off a repeating task moves its date, so the next occurrence gets its own alert. Finished and undated tasks don't remind.

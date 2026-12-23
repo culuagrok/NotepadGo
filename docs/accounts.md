@@ -49,7 +49,7 @@ Each change is one undo step (**Ctrl+Z**). Click the card's background to edit t
 
 ## Reminders
 
-Click the bell beside **+ Add** to get a desktop alert before an account expires. Choose **1 day**, **3 days** or **7 days** before. The setting is shared with [subscription reminders](subscriptions.md#desktop-reminders) and [task reminders](tasks.md#reminders), and starts **off**.
+Click the bell beside **+ Add** to get a desktop alert before an account expires. Choose **1 day**, **3 days** or **7 days** before. The setting is shared with [subscription reminders](subscriptions.md#desktop-reminders), [task reminders](tasks.md#reminders) and [Kanban card reminders](kanban.md#reminders), and starts **off**.
 
 - You get one alert when an account enters that window and another on the day it expires, at its time when **Last access** has one. If the app wasn't running, one alert comes when it next sees the row.
 - The alert names the site, the login and the expiry date. Click it to open the note.

@@ -67,6 +67,10 @@ type note struct {
 	accDialog *accountDialog
 	// taskDialog adds and edits rows of task trackers.
 	taskDialog *taskDialog
+	// kanbanDialog adds and edits cards of kanban boards.
+	kanbanDialog *kanbanDialog
+	// kanbanDrag follows a card dragged on its kanban boards.
+	kanbanDrag *kanbanDrag
 	// showDoneTasks lists finished tasks under task trackers.
 	showDoneTasks bool
 	// subSummaryHidden hides the totals under subscription trackers' titles.
@@ -140,6 +144,9 @@ func (n *note) touchView() {
 // touchLive refreshes n's Markdown live preview without rebuilding unrelated
 // note views such as tabs, title or status bar.
 func (n *note) touchLive() {
+	if n.kanbanDrag.hold() {
+		return
+	}
 	if n.liveTick != nil {
 		n.liveTick.Update(inc)
 	}

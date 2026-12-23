@@ -264,6 +264,16 @@ func (w *workspace) collectCommands(openFiles, openFonts func(), ctx *ui.Context
 					n.insertMarkdownBlock(taskTrackerSample(now))
 				}
 			})
+		a.add("edit.insertKanbanBoard", "Insert Kanban Board", "Markdown · Move cards between lanes such as To do, Doing and Done",
+			"markdown table kanban board cards lanes columns todo doing done status workflow project tracker template", ui.KeyShortcut{}, func() {
+				if n := w.active(); n.canInsertMarkdownBlock() {
+					now := time.Now()
+					if ctx != nil {
+						now = ctx.Now().Local()
+					}
+					n.insertMarkdownBlock(kanbanBoardSample(now))
+				}
+			})
 		a.add("edit.insertSubscriptionTracker", "Insert Subscription Tracker", "Markdown · Insert a sample subscription table",
 			"markdown table subscriptions billing recurring tracker template", ui.KeyShortcut{}, func() {
 				if n := w.active(); n.canInsertMarkdownBlock() {

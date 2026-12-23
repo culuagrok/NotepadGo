@@ -229,8 +229,9 @@ func (n *note) editorPane() {
 			ui.Watch(p.keyVersion.Get, func(uint64, uint64) { n.code.Bindings = p.keys.editorBindings; n.code.Refresh() })
 		}
 	}
+	var ed ui.Element
 	n.paperSheet(func() {
-		ed := editor.View(n.code).Key("editor").Style(s.Grow(1), s.Width(s.Fill)).AutoFocus()
+		ed = editor.View(n.code).Key("editor").Style(s.Grow(1), s.Width(s.Fill)).AutoFocus()
 		n.width = ed.Size()
 		if n.ws != nil {
 			ui.Watch(ed.Focused, func(on, _ bool) {
@@ -253,6 +254,7 @@ func (n *note) editorPane() {
 	n.mountSubscriptionDialog()
 	n.mountAccountDialog()
 	n.mountTaskDialog()
+	n.mountKanbanDialog(func() ui.Rect { return ed.Bounds() })
 	n.livePreview()
 	n.followStripes()
 	ui.Watch(n.code.Version, func(uint64, uint64) { n.syncText() })

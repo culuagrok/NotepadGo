@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 
 	"notepad/internal/account"
+	"notepad/internal/kanban"
 	"notepad/internal/subscription"
 	"notepad/internal/task"
 )
@@ -819,6 +820,31 @@ func (n *note) liveMarks(size, width float32, caretSpans []lineRange, hover *sub
 							},
 						}
 						taskView(rep, size, tr)
+					})
+				}
+			} else if next, lanes := kanbanTable(d, bl); next != nil {
+				skip = next.Next
+				tableLast := lastLine(next)
+				if !touched(first, tableLast) {
+					// Due times count minutes, so refresh on the minute.
+					if taskNow.IsZero() {
+						taskNow = ui.Current().Now().Local()
+						delay := taskNow.Truncate(time.Minute).Add(time.Minute).Sub(taskNow)
+						ui.OnCleanup(ui.Current().After(delay, n.touchLive))
+					}
+					rep := kanban.FromTable(d, bl.Next, lanes, taskNow)
+					names := make([]string, len(rep.Lanes))
+					for i, l := range rep.Lanes {
+						names[i] = l.Name
+					}
+					inPlaceBlock(first, tableLast, kanbanHeight(rep, size, width), "Kanban", false, hashText(src[bl.Start:next.End]), func(line int) {
+						kanbanView(rep, size, width, kanbanTracker{now: taskNow, lead: n.reminderLead(), board: kanbanBoardID{n, line}, drag: n.kanbanDrag, hover: hover,
+							onAction: func(a kanbanAct) {
+								if start, end, version, ok := n.trackerTableBounds(line, kanbanTableOnly); ok {
+									n.kanbanAction(start, end, version, names, a)
+								}
+							},
+						})
 					})
 				}
 			}

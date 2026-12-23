@@ -191,6 +191,8 @@ func reminderMessage(id string, due []reminderRow) mygo.NotificationOptions {
 				return "subscription"
 			case "account", "expired":
 				return "account"
+			case "card", "card-overdue":
+				return "card"
 			}
 			return "task"
 		}
