@@ -326,6 +326,7 @@ func appMenuItems(current string) []*mygo.MenuItem {
 			{Label: "New Note Mode", Submenu: newModeItems()},
 			command("Open…", "CmdOrCtrl+O", (*workspace).openDialog),
 			{Role: mygo.RoleOpenRecent},
+			command(reopenClosedLabel, "CmdOrCtrl+Shift+T", (*workspace).reopenClosed),
 			mygo.Separator(),
 			command("Preferences…", "CmdOrCtrl+,", func(w *workspace) { w.openPreferences(false) }),
 			command("Keyboard Shortcuts…", "", func(w *workspace) { w.openPreferences(true) }),

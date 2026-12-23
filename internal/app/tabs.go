@@ -53,6 +53,8 @@ type workspace struct {
 	// ver counts the changes of the tabs, which of them shows, and what
 	// the window shows of it, for the bindings that show them (redraw).
 	ver *ui.Signal[uint64]
+
+	search *notesSearch // Search All Notes; see notesSearch()
 }
 
 // active returns the note of the tab shown.
@@ -544,6 +546,7 @@ func (w *workspace) remove(n *note) {
 	if i < 0 {
 		return
 	}
+	w.rememberClosed(n, i)
 	w.notes = slices.Delete(w.notes, i, i+1)
 	if i < w.cur || w.cur >= len(w.notes) {
 		w.cur = max(0, w.cur-1)
@@ -683,6 +686,7 @@ func (w *workspace) view() {
 		OnFileDrop(w.openDropped).OnFileDragOver(fileOver.Set).
 		Children(func() {
 			w.palettes()
+			w.searchDialog()
 			w.registerKeys()
 			ui.DynamicOn(func() bool { w.ver.Get(); return w.sticky }, func(sticky bool) {
 				if sticky {
@@ -886,6 +890,7 @@ func (w *workspace) tabActions(n *note, c *ui.Context) []tabAction {
 			}
 		}},
 		{"Close All", false, func() { w.closeTabs(slices.Clone(w.notes)) }},
+		{reopenClosedLabel, len(w.group().closedTabs) == 0, w.reopenClosed},
 		{},
 		{"Move to New Window", len(w.notes) < 2, func() { w.moveToNewWindow(n) }},
 		{"Open as Sticky Note", false, func() { w.stickyNote(n) }},

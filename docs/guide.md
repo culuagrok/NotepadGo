@@ -96,8 +96,10 @@ Search **SJIS** in the palette or use the shortcuts below. The editor displays U
 - A find panel at the bottom of the window (Ctrl+F) with **regex**, **match case**, **whole word** and **in selection**, and a live match count.
 - **Replace** (Ctrl+H) and **Replace All** in a single undo step. Regex replacements accept `\1` or `$1` for groups.
 - **Find All** (Alt+Enter) selects every match, so typing edits all of them at once.
+- **Search All Notes** (Ctrl+Shift+F) looks through every open tab, sticky note and window at once, unsaved notes included, then through recent files and the current file's folder and subfolders. Matches are grouped by document with their line. Use ↑ and ↓ to choose one and Enter to jump to it, then F3 for the next match in that document. Select a word first to search for it. Turn off **Files** (Alt+F) to search only what is open; regex (Alt+R), match case (Alt+C) and whole word (Alt+W) work here too. The file search skips what Quick Open skips, files over 4 MB, files that aren't text and OneDrive files that aren't downloaded.
 
 ### Windows and sessions
+- **Reopen Closed Tab** (Ctrl+Shift+T) brings back the last tab you closed, where it was, with its undo history and any changes you chose not to save. Press it again for the one before, up to 20. Sticky notes come back as sticky notes. Closed tabs are kept in memory only, so quitting forgets them.
 - **Session snapshot**, as in Notepad++: quitting never asks you to save. The next launch reopens your tabs, unsaved text included.
 - When another app edits the same file, NotepadGo merges changes on separate lines. If the same lines changed, choose **Merge** to review the conflicts, **Keep Mine**, **Save As** or **Revert**.
 - Drag files onto the window to open them. Drag a tab out of the window to give it its own window.
@@ -115,12 +117,14 @@ Use **File > Preferences** (Ctrl+,) to search settings or **File > Keyboard Shor
 | Command Palette | Ctrl+Shift+P |
 | Quick Open | Ctrl+P |
 | New tab / Close tab | Ctrl+N / Ctrl+W |
+| Reopen closed tab | Ctrl+Shift+T |
 | Save / Save all | Ctrl+S / Ctrl+Alt+S |
 | Next / Previous tab | Ctrl+Tab / Ctrl+Shift+Tab |
 | Find / Find next / Find previous | Ctrl+F / F3 / Shift+F3 |
 | Replace | Ctrl+H |
 | Find all (select every match) | Alt+Enter |
 | Go to line | Ctrl+G |
+| Search all notes | Ctrl+Shift+F |
 | Add next match to selection | Ctrl+D |
 | Split selection into lines | Ctrl+Shift+L |
 | Minimize window | Ctrl+M |

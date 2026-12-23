@@ -202,7 +202,7 @@ func (w *workspace) collectCommands(openFiles, openFonts func(), ctx *ui.Context
 			}
 		}
 		for _, act := range w.tabActions(n, ctx) {
-			if (!all && act.disabled) || act.name == "" || act.name == "Close" || act.name == "Close All" {
+			if (!all && act.disabled) || act.name == "" || act.name == "Close" || act.name == "Close All" || act.name == reopenClosedLabel {
 				continue
 			}
 			a.add(tabIDs[act.name], act.name, "Tab", "file tab", ui.KeyShortcut{}, func() {

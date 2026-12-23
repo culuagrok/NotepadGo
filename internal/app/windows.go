@@ -61,6 +61,7 @@ type group struct {
 	backgrounds    backgroundSet
 	pictures       map[string]*backgroundPicture
 	recentCommands recentCommands
+	closedTabs     []closedTab // the last closed at the end (closedtabs.go)
 
 	// outlineWidth is how wide the outline is, in every window.
 	outlineWidth *ui.Signal[float32]

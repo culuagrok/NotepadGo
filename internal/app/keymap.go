@@ -94,7 +94,7 @@ var menuIDs = map[string]string{
 	"New Tab": "file.new", "New Window": "file.newWindow", "Open…": "file.open", "Save": "file.save",
 	"Save As…": "file.saveAs", "Save All": "file.saveAll", "Revert": "file.revert", "Close Tab": "file.close", "Close All Tabs": "file.closeAll",
 	"Preferences…": "preferences.settings", "Keyboard Shortcuts…": "preferences.keys",
-	"Find…": "find.open", "Find Next": "find.next", "Find Previous": "find.previous", "Find All": "find.all", "Replace…": "find.replace", "Replace Next": "find.replaceNext", "Use Selection for Find": "find.selection", "Find in Selection": "find.inSelection", "Go to Line…": "find.goToLine",
+	"Find…": "find.open", "Find Next": "find.next", "Find Previous": "find.previous", "Find All": "find.all", "Replace…": "find.replace", "Replace Next": "find.replaceNext", "Use Selection for Find": "find.selection", "Find in Selection": "find.inSelection", "Go to Line…": "find.goToLine", searchNotesLabel: "find.allNotes", reopenClosedLabel: "file.reopenClosed",
 	"Toggle Light/Dark": "view.toggleTheme", "Zoom In": "view.zoomIn", "Zoom Out": "view.zoomOut", "Restore Default Zoom": "view.resetZoom", "Next Tab": "tab.next", "Previous Tab": "tab.previous",
 	"About " + appName: "help.about", useStableProfileLabel: "help.profile", useTestProfileLabel: "help.profile",
 }
@@ -281,6 +281,10 @@ func (m *keymap) conflicts(id string, k shortcut) []commandInfo {
 	return out
 }
 
+// lateDefaults are the commands that got their default keys after people
+// could choose keys of their own.
+var lateDefaults = []string{"find.allNotes", "file.reopenClosed"}
+
 func (m *keymap) resolve(file keyFile) (*keymap, error) {
 	if file.Version != 1 || file.Bindings == nil {
 		return nil, fmt.Errorf("expected version 1 and a bindings array")
@@ -323,6 +327,17 @@ func (m *keymap) resolve(file keyFile) (*keymap, error) {
 			}
 			out.active[id] = keys
 		}
+	}
+	// A key the user gave another command before these had one stays theirs.
+	for _, id := range lateDefaults {
+		if seen[[2]string{id, ""}] || seen[[2]string{id, runtime.GOOS}] {
+			continue
+		}
+		out.active[id] = slices.DeleteFunc(slices.Clone(out.active[id]), func(k shortcut) bool {
+			return slices.ContainsFunc(out.conflicts(id, k), func(c commandInfo) bool {
+				return seen[[2]string{c.id, ""}] || seen[[2]string{c.id, runtime.GOOS}]
+			})
+		})
 	}
 	for _, c := range out.list {
 		for _, k := range out.active[c.id] {
@@ -454,6 +469,8 @@ func (w *workspace) registerKeys() {
 	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyP, func() { w.runAction("window.commandPalette") })
 	ui.Shortcut(ui.Cmd, ui.KeyP, func() { w.runAction("window.quickOpen") })
 	ui.Shortcut(ui.Cmd|ui.Alt, ui.KeyP, w.togglePaper)
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyF, w.searchNotes)
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyT, w.reopenClosed)
 	ui.Shortcut(ui.Ctrl, ui.KeyTab, func() { w.cycle(1) })
 	ui.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab, func() { w.cycle(-1) })
 	for _, c := range conversions {

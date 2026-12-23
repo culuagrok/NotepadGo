@@ -299,5 +299,11 @@ func findMenu() *mygo.MenuItem {
 		item("Find in Selection", "", editor.FindInSelection, nil),
 		mygo.Separator(),
 		item("Go to Line…", "CmdOrCtrl+G", editor.GoToLine, nil),
+		mygo.Separator(),
+		{Label: searchNotesLabel, Accelerator: "CmdOrCtrl+Shift+F", Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+			if w := workspaceOf(win); w != nil {
+				w.searchNotes()
+			}
+		}},
 	}}
 }
