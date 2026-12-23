@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0
+
+- Search everything you have open with Search All Notes (Ctrl+Shift+F): every tab, sticky note and window, unsaved notes included, then recent files and the current file's folder. Matches are grouped by document. Press ↑ or ↓ to choose one, Enter to jump to it and F3 for the next. Regex, match case and whole word work here too, and Files turns the file search off.
+- Bring back a tab you closed with Reopen Closed Tab (Ctrl+Shift+T), where it was, with its undo history and any changes you chose not to save. Press it again for earlier ones, up to 20. Quitting forgets them.
+- Keep a kanban board in a Markdown note or sticky note with Insert Kanban Board. Drag cards between lanes such as To do, Doing and Done, or name your own lanes. Each move updates the Markdown table and can be undone. Give a card a due date to see the time left, and use the bell for a desktop reminder.
+- Tint every other line with View > Alternate Line Colors, so long rows, logs and CSV data are easier to follow. Choose the odd and even line colors in Preferences.
+
 ## 1.6.1
 
 - Faster typing and scrolling in long notes: Markdown live preview, the outline, multi-cursor edits, Paper Mode and trackers do less work on each keystroke and pointer move, and opening files in other encodings is quicker.
