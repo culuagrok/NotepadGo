@@ -39,11 +39,7 @@ func (w *workspace) rememberClosed(n *note, at int) {
 	g := w.group()
 	ct := closedTab{n: n, w: w, at: at, sticky: w.sticky}
 	if w.sticky {
-		ct.pinned, ct.color = w.pinned, w.color
-		if w.win != nil {
-			b := w.win.Bounds()
-			ct.bounds = &b
-		}
+		ct.pinned, ct.color, ct.bounds = w.pinned, w.color, w.windowBounds()
 	}
 	g.closedTabs = append(g.closedTabs, ct)
 	size := 0

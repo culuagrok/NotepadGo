@@ -288,10 +288,7 @@ func (g *group) snapshot() (sessionData, map[string]backup) {
 		if len(sw.Tabs) == 0 {
 			continue
 		}
-		if w.win != nil {
-			b := w.win.Bounds()
-			sw.Bounds = &b
-		}
+		sw.Bounds = w.windowBounds()
 		d.Windows = append(d.Windows, sw)
 	}
 	return d, texts

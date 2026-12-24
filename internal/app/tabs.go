@@ -41,6 +41,7 @@ type workspace struct {
 	g      *group          // the app's windows; see group()
 	closed bool            // its window closes, its tabs gone
 	bounds *mygo.Rectangle // where the session had its window
+	placed *mygo.Rectangle // where its window was last, not minimized; see windowBounds()
 	sticky bool            // the window is a sticky note (sticky.go)
 	pinned bool            // the window stays above other windows
 	normal *mygo.Rectangle // where it was before it became a sticky note

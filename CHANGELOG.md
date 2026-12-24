@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Sticky notes and windows that were minimized when NotepadGo quit no longer open off the screen, where only the taskbar showed them: they come back where they were, at the same size. Anything saved off the screen, or on a display that is no longer connected, now opens in the middle of the main display.
+
 ## 1.7.0
 
 - Search everything you have open with Search All Notes (Ctrl+Shift+F): every tab, sticky note and window, unsaved notes included, then recent files and the current file's folder. Matches are grouped by document. Press ↑ or ↓ to choose one, Enter to jump to it and F3 for the next. Regex, match case and whole word work here too, and Files turns the file search off.

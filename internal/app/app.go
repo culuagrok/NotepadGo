@@ -225,7 +225,7 @@ func showWindow(w *workspace, pos *mygo.Point, width, height int) {
 	case pos != nil:
 		opts.Position = pos
 	case w.bounds != nil:
-		b := *w.bounds
+		b := reachable(*w.bounds, w.sticky, slices.Index(w.group().windows, w), mygo.Screen.Displays())
 		opts.Position = &mygo.Point{X: b.X, Y: b.Y}
 		width, height = b.Width, b.Height
 	default:
@@ -246,6 +246,15 @@ func showWindow(w *workspace, pos *mygo.Point, width, height int) {
 	opts.AlwaysOnTop = w.pinned
 	win := mygo.NewWindow(opts)
 	w.win = win
+	// Kept as it changes, for when the window is minimized.
+	keep := func() {
+		if w.win == win {
+			w.windowBounds()
+		}
+	}
+	keep()
+	win.OnMove(keep)
+	win.OnResize(keep)
 	// A window that becomes a sticky note, or a window again, is made
 	// anew (setSticky): the old one, closing, has nothing to do.
 	win.OnBlur(func() { w.chordState = pendingKeys{} })
