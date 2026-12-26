@@ -55,7 +55,7 @@ func accountHeight(rep account.Report, size, width float32) float32 {
 	if size <= 0 {
 		size = 13
 	}
-	compact := width > 0 && width < subscriptionCompactWidth
+	compact := trackerCompact(size, width)
 	h := float32(48)
 	if len(rep.Errors) > 0 {
 		h += 18 + float32(len(rep.Errors))*18
@@ -79,8 +79,9 @@ func accountView(rep account.Report, warn int, size, width float32, lead int, on
 	rowSize := max(size-0.5, 11.5)
 	smallSize := max(size-1.5, 10.5)
 	badgeSize := max(size-2, 10)
-	compact := width > 0 && width < subscriptionCompactWidth
-	dateW := accountDateWidth(rep.Items)
+	compact := trackerCompact(size, width)
+	scale := trackerScale(size)
+	dateW := accountDateWidth(rep.Items) * scale
 
 	ui.Column().Style(s.Width(s.Fill), s.Background(s.Palette.Surface), s.BorderWidth(1),
 		s.BorderColor(s.Palette.Border), s.Radius(8), s.Overflow(s.Clip)).Children(func() {
@@ -131,14 +132,14 @@ func accountView(rep account.Report, warn int, size, width float32, lead int, on
 					ui.Text("Account").Style(head, s.Grow(1.3), s.MinWidth(0))
 					ui.Text("Last access").Style(head, s.Width(dateW), s.NoShrink(true))
 					ui.Text("Expires").Style(head, s.Width(dateW), s.NoShrink(true))
-					ui.Text("Left").Style(head, s.Width(accColLeft), s.NoShrink(true))
+					ui.Text("Left").Style(head, s.Width(accColLeft*scale), s.NoShrink(true))
 					if onAction != nil {
 						ui.Box().Style(s.Width(subColActions), s.NoShrink(true))
 					}
 				})
 			}
 			for i, it := range rep.Items {
-				accountRow(it, warn, i > 0 || !compact, compact, dateW, rowSize, smallSize, badgeSize, onAction, hover)
+				accountRow(it, warn, i > 0 || !compact, compact, scale, dateW, rowSize, smallSize, badgeSize, onAction, hover)
 			}
 		})
 	})
@@ -158,7 +159,7 @@ func accountDateWidth(items []account.Item) float32 {
 	return accColDate
 }
 
-func accountRow(it account.Item, warn int, divider, compact bool, dateW, rowSize, smallSize, badgeSize float32, onAction func(string, account.Item), hover *subscriptionHover) {
+func accountRow(it account.Item, warn int, divider, compact bool, scale, dateW, rowSize, smallSize, badgeSize float32, onAction func(string, account.Item), hover *subscriptionHover) {
 	color := accountColor(it.Left, warn)
 	name := account.Name(it.Site)
 	var border s.Attr
@@ -213,7 +214,7 @@ func accountRow(it account.Item, warn int, divider, compact bool, dateW, rowSize
 		accountText(1.3)
 		ui.Text(it.LastAccess).Style(date, s.Width(dateW))
 		ui.Text(it.Expires).Style(date, s.Width(dateW))
-		ui.Row().Style(s.Width(accColLeft), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(s.Width(accColLeft*scale), s.NoShrink(true)).Children(func() {
 			subscriptionPill(it.Countdown, badgeSize, color, color.Alpha(0.14))
 		})
 		if menu != nil {

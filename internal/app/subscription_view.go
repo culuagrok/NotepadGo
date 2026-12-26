@@ -13,13 +13,24 @@ import (
 	"notepad/internal/subscription"
 )
 
-// subscriptionCompactWidth is the editor text width below which each
-// subscription row stacks onto two lines so the tracker stays legible
-// inside a 340px sticky note.
+// subscriptionCompactWidth is the editor text width below which, at the
+// default text size, each subscription row stacks onto two lines so the
+// tracker stays legible inside a 340px sticky note.
 const subscriptionCompactWidth float32 = 520
 
+// trackerScale is how much larger than at the default text size of 13 a
+// tracker's columns are for text of size. It follows the badges, whose text
+// grows the most.
+func trackerScale(size float32) float32 { return max(size-2, 11) / 11 }
+
+// trackerCompact reports whether a tracker of width stacks its rows.
+func trackerCompact(size, width float32) bool {
+	return width > 0 && width < subscriptionCompactWidth*trackerScale(size)
+}
+
 // Dashboard column widths shared by the header and each wide row so
-// columns stay aligned from width 520 upward.
+// columns stay aligned from width 520 upward, at the default text size: see
+// trackerScale.
 const (
 	subColCost      float32 = 104
 	subColNext      float32 = 74
@@ -288,7 +299,7 @@ func subscriptionHeight(rep subscription.Report, size, width float32, hidden boo
 		size = 13
 	}
 	scale := size / 13
-	compact := width > 0 && width < subscriptionCompactWidth
+	compact := trackerCompact(size, width)
 	h := float32(44)
 	if compact {
 		h = 52
@@ -346,8 +357,9 @@ func subscriptionViewWith(rep subscription.Report, size, width float32, onAction
 	rowSize := max(size-0.5, 11.5)
 	smallSize := max(size-1.5, 10.5)
 	badgeSize := max(size-2, 10)
-	compact := width > 0 && width < subscriptionCompactWidth
-	nextW := subscriptionNextWidth(rep.Items)
+	compact := trackerCompact(size, width)
+	scale := trackerScale(size)
+	nextW := subscriptionNextWidth(rep.Items) * scale
 	sum := summarizeSubscriptions(rep.Items)
 
 	ui.Column().Style(
@@ -467,10 +479,10 @@ func subscriptionViewWith(rep subscription.Report, size, width float32, onAction
 				s.BorderColor(s.Palette.Border),
 			).Children(func() {
 				if !compact {
-					subscriptionColumnHeader(badgeSize, nextW, onAction != nil)
+					subscriptionColumnHeader(badgeSize, scale, nextW, onAction != nil)
 				}
 				for i, it := range rep.Items {
-					subscriptionItemRow(it, i > 0 || !compact, compact, nextW, rowSize, smallSize, badgeSize, onAction, rem, hover)
+					subscriptionItemRow(it, i > 0 || !compact, compact, scale, nextW, rowSize, smallSize, badgeSize, onAction, rem, hover)
 				}
 			})
 		} else if len(rep.Errors) == 0 {
@@ -497,17 +509,17 @@ func subscriptionNextWidth(items []subscription.Item) float32 {
 	return subColNext
 }
 
-func subscriptionColumnHeader(size, nextW float32, showActions bool) {
+func subscriptionColumnHeader(size, scale, nextW float32, showActions bool) {
 	colHead := s.Of(s.FontSize(size), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 	ui.Row().Style(
 		s.Width(s.Fill), s.Padding(5, 10), s.Align(s.Center), s.Gap(8),
 		s.Background(s.Palette.Surface.Alpha(0.5)),
 	).Children(func() {
 		ui.Text("Name").Style(colHead, s.Grow(1), s.MinWidth(0))
-		ui.Text("Cost").Style(colHead, s.Width(subColCost), s.TextAlign(s.End), s.NoShrink(true))
+		ui.Text("Cost").Style(colHead, s.Width(subColCost*scale), s.TextAlign(s.End), s.NoShrink(true))
 		ui.Text("Next").Style(colHead, s.Width(nextW), s.NoShrink(true))
-		ui.Text("Countdown").Style(colHead, s.Width(subColCountdown), s.NoShrink(true))
-		ui.Text("Status").Style(colHead, s.Width(subColStatus), s.NoShrink(true))
+		ui.Text("Countdown").Style(colHead, s.Width(subColCountdown*scale), s.NoShrink(true))
+		ui.Text("Status").Style(colHead, s.Width(subColStatus*scale), s.NoShrink(true))
 		if showActions {
 			ui.Box().Style(s.Width(subColActions), s.NoShrink(true))
 		}
@@ -539,7 +551,7 @@ func subscriptionTotalChip(tot subscription.Total, rowSize, smallSize, badgeSize
 	})
 }
 
-func subscriptionItemRow(it subscription.Item, divider, compact bool, nextW, rowSize, smallSize, badgeSize float32, onAction func(string, subscription.Item), rem subscriptionReminders, hover *subscriptionHover) {
+func subscriptionItemRow(it subscription.Item, divider, compact bool, scale, nextW, rowSize, smallSize, badgeSize float32, onAction func(string, subscription.Item), rem subscriptionReminders, hover *subscriptionHover) {
 	inactive := it.Status == "paused" || it.Status == "cancelled"
 	nameColor, costColor := s.Palette.Text, s.Palette.Text
 	if inactive {
@@ -630,19 +642,19 @@ func subscriptionItemRow(it subscription.Item, divider, compact bool, nextW, row
 	row.Children(func() {
 		nameCell()
 		ui.Text(costText).Style(
-			s.Width(subColCost), s.TextAlign(s.End), s.FontSize(rowSize), s.FontWeight(s.Semibold),
+			s.Width(subColCost*scale), s.TextAlign(s.End), s.FontSize(rowSize), s.FontWeight(s.Semibold),
 			s.FontFeatures("tnum"), s.TextColor(costColor), s.SingleLine(true), s.Ellipsis("…"), s.NoShrink(true),
 		)
 		ui.Text(dateText).Style(
 			s.Width(nextW), s.FontSize(smallSize), s.FontFeatures("tnum"),
 			s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true),
 		)
-		ui.Row().Style(s.Width(subColCountdown), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(s.Width(subColCountdown*scale), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			if !inactive && it.Countdown != "" {
 				subscriptionPill(it.Countdown, badgeSize, cdColor, cdColor.Alpha(0.14))
 			}
 		})
-		ui.Row().Style(s.Width(subColStatus), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(s.Width(subColStatus*scale), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			subscriptionPill(statusLabel, badgeSize, statusFG, statusBG)
 		})
 		if menu != nil {
