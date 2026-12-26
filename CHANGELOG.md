@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.1
 
 - Sticky notes and windows that were minimized when NotepadGo quit no longer open off the screen, where only the taskbar showed them: they come back where they were, at the same size. Anything saved off the screen, or on a display that is no longer connected, now opens in the middle of the main display.
 - Zooming in, or choosing a larger font, no longer cuts off the prices and dates of subscription and account trackers, or runs their badges into the row menus: the columns grow with the text.
