@@ -301,11 +301,13 @@ func TestChangeVisibleFont(t *testing.T) {
 			runPalette(t, tt, "change font")
 			family := tc.family
 			tt.Type(family)
-			for deadline := time.Now().Add(4 * time.Second); !tt.HasText(family) && time.Now().Before(deadline); {
+			// The search field holds the name too: wait for the font's own row.
+			listed := func() bool { return strings.Count(strings.Join(tt.Texts(), "\n"), family) > 1 }
+			for deadline := time.Now().Add(4 * time.Second); !listed() && time.Now().Before(deadline); {
 				time.Sleep(10 * time.Millisecond)
 				tt.Frame()
 			}
-			if !tt.HasText(family) {
+			if !listed() {
 				t.Fatalf("font not in palette: %v", tt.Texts())
 			}
 			if tc.panel {

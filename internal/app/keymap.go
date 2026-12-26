@@ -525,7 +525,7 @@ var extraKeyNames = map[ui.Key]string{
 func keyName(k ui.KeyShortcut) string {
 	if name := extraKeyNames[k.Key]; name != "" {
 		k.Key = ui.KeyA
-		return strings.TrimSuffix(k.Accelerator(), "a") + name
+		return strings.TrimRight(k.Accelerator(), "Aa") + name
 	}
 	if k.Key >= ui.KeyA && k.Key <= ui.KeyZ {
 		s := k.Accelerator()
