@@ -90,7 +90,7 @@ func newGroup(s *session) *group {
 
 // newWorkspace adds a workspace to g, without its window yet.
 func (g *group) newWorkspace() *workspace {
-	w := &workspace{g: g, ver: ui.NewSignal[uint64](0)}
+	w := &workspace{g: g, ver: ui.NewSignal[uint64](0), editorFocus: ui.NewSignal[uint64](0)}
 	g.windows = append(g.windows, w)
 	if g.focused == nil {
 		g.focused = w
@@ -215,7 +215,8 @@ func (w *workspace) moveTab(n *note, i int) {
 }
 
 // detach takes the tab of n out of w, asking nothing, as it goes to
-// another window. A window left without tabs closes.
+// another window. A window left without tabs closes, unless it has a
+// folder open: it keeps that, with an untitled document.
 func (w *workspace) detach(n *note) {
 	i := w.indexOf(n)
 	if i < 0 {
@@ -227,6 +228,10 @@ func (w *workspace) detach(n *note) {
 	}
 	w.reveal = true
 	if len(w.notes) == 0 {
+		if w.folder != nil && w.folder.root != "" && !w.sticky {
+			w.newTab()
+			return
+		}
 		w.dispose()
 		return
 	}
@@ -241,6 +246,9 @@ func (w *workspace) dispose() {
 		g.focused = nil
 	}
 	w.closed = true
+	if w.folder != nil {
+		w.folder.stop()
+	}
 	if w.win != nil {
 		w.win.Close()
 	}

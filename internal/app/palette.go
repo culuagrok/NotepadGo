@@ -158,6 +158,14 @@ func (w *workspace) collectCommands(openFiles, openFonts func(), ctx *ui.Context
 			n.setPaper(true, true)
 		}
 	})
+	// A sticky note shows no folder.
+	if all || !w.sticky {
+		a.add("file.openFolder", "Open Folder…", "File · Browse and search a folder in Explorer", "directory project workspace browse tree", ui.KeyShortcut{}, w.openFolderDialog)
+		if all || w.explorer().root != "" {
+			a.add("file.closeFolder", "Close Folder", "File · Close the folder of this window, keeping its tabs", "directory project workspace", ui.KeyShortcut{}, w.closeFolder)
+		}
+		a.add("view.explorer", "Explorer", "View · Show or hide the files of the open folder", "sidebar folder files tree browse toggle", ui.KeyShortcut{Mods: ui.Cmd, Key: ui.KeyB}, w.toggleExplorer)
+	}
 	scope := "normal windows"
 	if w.sticky {
 		scope = "sticky notes"

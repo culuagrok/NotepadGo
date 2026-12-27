@@ -20,7 +20,7 @@ import (
 
 // Search All Notes looks for text in what every window has open, unsaved
 // notes included, and in the files Quick Open lists: recent ones and those
-// near the file shown. This file finds the matches, off the main thread;
+// in the open folder, or near the file shown. This file finds the matches, off the main thread;
 // searchnotes_view.go shows them.
 
 const (

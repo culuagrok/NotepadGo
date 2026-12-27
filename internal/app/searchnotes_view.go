@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -70,20 +69,36 @@ func (w *workspace) searchPanel(st *notesSearch, panel ui.Element) {
 	t := ui.Untrack(c.Theme)
 	small := s.FontSize(t.FontSize - 1)
 	tabs := w.searchTabs()
-	root := ""
-	if n := w.active(); n != nil && n.path != "" {
-		root = filepath.Dir(n.path)
-	}
-	// The list of files is made once, by the first search that needs it.
-	life, end := context.WithCancel(context.Background())
+	// The list of files is made once for a folder, by the first search that
+	// needs it, and again when the window's folder changes.
 	native := w.win != nil
-	files := sync.OnceValue(func() []searchDoc {
-		var recent []string
-		if native {
-			recent = mygo.App.RecentDocuments()
-		}
-		return nearbyDocs(life, root, tabs, recent)
+	// Only another folder starts the search over, not a read of its tree.
+	folder := ui.NewMemo(func() string {
+		dir, _ := w.searchRoot()
+		return dir
 	})
+	var (
+		root  string
+		life  context.Context
+		files func() []searchDoc
+	)
+	end := func() {}
+	look := func(dir string) {
+		if files != nil && dir == root {
+			return
+		}
+		end()
+		root = dir
+		ctx, cancel := context.WithCancel(context.Background())
+		life, end = ctx, cancel
+		files = sync.OnceValue(func() []searchDoc {
+			var recent []string
+			if native {
+				recent = mygo.App.RecentDocuments()
+			}
+			return nearbyDocs(ctx, dir, tabs, recent)
+		})
+	}
 
 	result := ui.NewSignalFunc(searchResult{}, nil).OwnedWrite()
 	rows := func() []searchRow { return result.Get().rows }
@@ -130,8 +145,10 @@ func (w *workspace) searchPanel(st *notesSearch, panel ui.Element) {
 	var turn sync.Mutex // one search runs at a time
 	ui.Effect(func() {
 		q := searchQuery{st.query.Get(), st.regex.Get(), st.matchCase.Get(), st.word.Get(), st.files.Get()}
+		dir := folder.Get()
 		ui.Untrack(func() struct{} {
 			stop()
+			look(dir)
 			fresh, enter = true, false
 			problem.Set("")
 			var re *regexp.Regexp
@@ -168,16 +185,17 @@ func (w *workspace) searchPanel(st *notesSearch, panel ui.Element) {
 					}
 				})
 			}
+			list := files
 			go func() {
 				turn.Lock()
 				defer turn.Unlock()
-				runSearch(ctx, q, re, tabs, files, show)
+				runSearch(ctx, q, re, tabs, list, show)
 			}()
 			return struct{}{}
 		})
 	})
 
-	toggle := func(on *ui.Signal[bool], label, tip string) {
+	toggle := func(on *ui.Signal[bool], label string, tip func() string) {
 		ui.ToggleBase(on).Label(tip).Tooltip(tip).KeepFocus().
 			Style(s.MinWidth(t.Space(7)), s.Height(t.Space(7)), s.Padding(0, t.Space(1.5)), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 				s.Radius(t.Radius-2), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
@@ -213,7 +231,7 @@ func (w *workspace) searchPanel(st *notesSearch, panel ui.Element) {
 	var in *ui.TextInputElement
 	field.Children(func() {
 		ui.Box().Style(s.Grow(1), s.MinWidth(0), s.MarginRight(t.Space(1))).Children(func() {
-			in = ui.TextInput(st.query).Placeholder("Search in all open notes and nearby files…").SetTextSelection(0, math.MaxInt).
+			in = ui.TextInput(st.query).Placeholder(func() string { return w.searchHint().notes }).SetTextSelection(0, math.MaxInt).
 				OnSubmit(func() {
 					// Until the search answers, the rows are of what was typed before.
 					if fresh {
@@ -224,10 +242,11 @@ func (w *workspace) searchPanel(st *notesSearch, panel ui.Element) {
 				})
 			in.Label("Search All Notes").Style(s.Width(s.Fill)).Focus()
 		})
-		toggle(st.regex, ".*", "Regular expression (Alt+R)")
-		toggle(st.matchCase, "Aa", "Match case (Alt+C)")
-		toggle(st.word, "\"\"", "Whole word (Alt+W)")
-		toggle(st.files, "Files", "Also search recent files and the current file's folder (Alt+F)")
+		is := func(tip string) func() string { return func() string { return tip } }
+		toggle(st.regex, ".*", is("Regular expression (Alt+R)"))
+		toggle(st.matchCase, "Aa", is("Match case (Alt+C)"))
+		toggle(st.word, "\"\"", is("Whole word (Alt+W)"))
+		toggle(st.files, "Files", func() string { return w.searchHint().files })
 	})
 
 	list = ui.List(rows, func(r searchRow) string { return r.id }, func(r searchRow, row ui.ListRow) {

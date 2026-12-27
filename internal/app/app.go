@@ -7,7 +7,7 @@
 // Notepad++'s session snapshot does. It has syntax highlighting
 // (ui/editor), a Markdown live preview in the editor, as Obsidian's, with
 // Mermaid diagrams and LaTeX math (View > Markdown Preview, Ctrl+Shift+V; livepreview.go),
-// a File menu with New Tab, Open, Open Recent,
+// a File menu with New Tab, Open, Open Folder (explorer.go), Open Recent,
 // Save, Save As, Save All, Revert, Encoding, Reopen with Encoding, Line
 // Endings, Close Tab, Close All Tabs and Exit, native file dialogs, the
 // file name and a "*" for unsaved changes in the title, a Save / Don't
@@ -67,6 +67,18 @@ func syncMenus(n *note) {
 	check(newModeItem(n.ws.group().newMode), true)
 	check("sticky", n.ws.sticky)
 	check("on-top", n.ws.pinned)
+	n.ws.checkFolderMenus()
+}
+
+// enable enables or disables the menu item id, only when it is not so
+// already, as check does.
+func enable(id string, v bool) {
+	if menu == nil {
+		return
+	}
+	if it := menu.ItemByID(id); it != nil && it.IsEnabled() != v {
+		it.SetEnabled(v)
+	}
 }
 
 // check checks or unchecks the menu item id, only when it is not so
@@ -344,13 +356,16 @@ func Run() {
 
 func appMenuItems(current string) []*mygo.MenuItem {
 	setEnc, reopenEnc := encodingItems()
-	// command is a menu item acting on the workspace.
-	command := func(label, accel string, fn func(w *workspace)) *mygo.MenuItem {
-		return &mygo.MenuItem{Label: label, Accelerator: accel, Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+	onWorkspace := func(fn func(w *workspace)) func(*mygo.MenuItem, *mygo.Window) {
+		return func(_ *mygo.MenuItem, win *mygo.Window) {
 			if w := workspaceOf(win); w != nil {
 				fn(w)
 			}
-		}}
+		}
+	}
+	// command is a menu item acting on the workspace.
+	command := func(label, accel string, fn func(w *workspace)) *mygo.MenuItem {
+		return &mygo.MenuItem{Label: label, Accelerator: accel, Click: onWorkspace(fn)}
 	}
 	items := []*mygo.MenuItem{
 		{Role: mygo.RoleAppMenu},
@@ -359,6 +374,8 @@ func appMenuItems(current string) []*mygo.MenuItem {
 			command("New Window", "CmdOrCtrl+Shift+N", (*workspace).newWindow),
 			{Label: "New Note Mode", Submenu: newModeItems()},
 			command("Open…", "CmdOrCtrl+O", (*workspace).openDialog),
+			{ID: "open-folder", Label: "Open Folder…", Click: onWorkspace((*workspace).openFolderDialog)},
+			{ID: "close-folder", Label: "Close Folder", Click: onWorkspace((*workspace).closeFolder)},
 			{Role: mygo.RoleOpenRecent},
 			command(reopenClosedLabel, "CmdOrCtrl+Shift+T", (*workspace).reopenClosed),
 			mygo.Separator(),
@@ -383,6 +400,8 @@ func appMenuItems(current string) []*mygo.MenuItem {
 		findMenu(),
 		{Label: "View", Submenu: []*mygo.MenuItem{
 			{Label: "Theme", Submenu: themeMenu(current)},
+			{ID: "explorer", Label: "Explorer", Type: mygo.MenuItemCheckbox, Accelerator: "CmdOrCtrl+B",
+				Click: onWorkspace((*workspace).toggleExplorer)},
 			{ID: "md-preview", Label: "Markdown Preview", Type: mygo.MenuItemCheckbox, Accelerator: "CmdOrCtrl+Shift+V",
 				Click: func(_ *mygo.MenuItem, win *mygo.Window) {
 					if n := noteOf(win); n != nil {

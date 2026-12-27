@@ -111,8 +111,13 @@ func menuCommandID(it *mygo.MenuItem, path string) string {
 	if it.Role != "" {
 		return ""
 	}
-	if it.ID == "word-wrap" {
+	switch it.ID {
+	case "word-wrap":
 		return "view.toggleWordWrap"
+	case "open-folder":
+		return "file.openFolder"
+	case "close-folder":
+		return "file.closeFolder"
 	}
 	if it.ID != "" {
 		return "view." + it.ID
@@ -283,7 +288,7 @@ func (m *keymap) conflicts(id string, k shortcut) []commandInfo {
 
 // lateDefaults are the commands that got their default keys after people
 // could choose keys of their own.
-var lateDefaults = []string{"find.allNotes", "file.reopenClosed"}
+var lateDefaults = []string{"find.allNotes", "file.reopenClosed", "view.explorer"}
 
 func (m *keymap) resolve(file keyFile) (*keymap, error) {
 	if file.Version != 1 || file.Bindings == nil {
@@ -470,6 +475,7 @@ func (w *workspace) registerKeys() {
 	ui.Shortcut(ui.Cmd, ui.KeyP, func() { w.runAction("window.quickOpen") })
 	ui.Shortcut(ui.Cmd|ui.Alt, ui.KeyP, w.togglePaper)
 	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyF, w.searchNotes)
+	ui.Shortcut(ui.Cmd, ui.KeyB, w.toggleExplorer)
 	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyT, w.reopenClosed)
 	ui.Shortcut(ui.Ctrl, ui.KeyTab, func() { w.cycle(1) })
 	ui.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab, func() { w.cycle(-1) })

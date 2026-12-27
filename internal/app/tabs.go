@@ -58,6 +58,9 @@ type workspace struct {
 	ver *ui.Signal[uint64]
 
 	search *notesSearch // Search All Notes; see notesSearch()
+	folder *explorer    // its open folder; see explorer()
+
+	editorFocus *ui.Signal[uint64] // counts requests for the editor to take the keyboard
 }
 
 // active returns the note of the tab shown.
@@ -277,13 +280,6 @@ func (w *workspace) open(paths []string) {
 			w.later(func() { w.openRead(p, f, st, err) })
 		}
 	}()
-}
-
-// openDropped opens the files dropped on the window; folders it leaves.
-func (w *workspace) openDropped(paths []string) {
-	if files := fileArgs(paths, ""); len(files) > 0 {
-		w.open(files)
-	}
 }
 
 // openNow opens files in tabs before the window shows.
@@ -681,7 +677,7 @@ func (w *workspace) showErrorNow(message string, err error) {
 // view makes the window: the tabs, and the document of the one shown.
 func (w *workspace) view() {
 	// Files dropped anywhere on the window, from Explorer, Finder or a file
-	// manager, open in tabs.
+	// manager, open in tabs, and a folder in the window's Explorer.
 	fileOver := ui.NewSignal(false)
 	w.followLook()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&w.root).
@@ -698,10 +694,12 @@ func (w *workspace) view() {
 					w.tabBar()
 				}
 			})
-			ui.DynamicOn(func() *note { w.ver.Get(); return w.active() }, func(n *note) {
-				if n != nil {
-					ui.Column().Key("doc-"+n.id).Style(s.Grow(1), s.Width(s.Fill)).Children(n.view)
-				}
+			w.explorerSplit(func() {
+				ui.DynamicOn(func() *note { w.ver.Get(); return w.active() }, func(n *note) {
+					if n != nil {
+						ui.Column().Key("doc-"+n.id).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0)).Children(n.view)
+					}
+				})
 			})
 			ui.Show(fileOver, dropHint)
 		})

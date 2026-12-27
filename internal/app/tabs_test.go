@@ -257,8 +257,8 @@ func TestFileArgs(t *testing.T) {
 }
 
 // Files dropped on the window open in tabs, the empty untitled tab giving
-// its place to the first; a folder dropped with them is left. While they
-// are dragged over it, the window says it would open them.
+// its place to the first; a folder dropped with them opens in Explorer.
+// While they are dragged over it, the window says it would open them.
 func TestDropFiles(t *testing.T) {
 	dir := t.TempDir()
 	a, b := filepath.Join(dir, "a.txt"), filepath.Join(dir, "b.md")
@@ -294,6 +294,7 @@ func TestDropFiles(t *testing.T) {
 	if tt.HasText("Drop to open") || !tt.HasText("a.txt") || !tt.HasText("b.md") {
 		t.Fatalf("after the drop the window shows %q", tt.Texts())
 	}
+	waitFor(t, tt, "the folder dropped with them does not show", func() bool { return w.explorer().root == dir && tt.HasText("Hide Explorer") })
 	// A file open already is shown, not opened again.
 	tt.DropFiles(ui.Point{X: 100, Y: 200}, a)
 	tt.Frame()

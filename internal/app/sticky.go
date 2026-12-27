@@ -64,6 +64,12 @@ func (w *workspace) setSticky(v bool) {
 		}
 	}
 	w.zoomScroll = 0
+	// A sticky note has no Explorer: its folder waits for the window to come
+	// back.
+	x := w.explorer()
+	x.stop()
+	x.naming.close()
+	x.changed()
 	g := w.group()
 	if old := w.win; old != nil && g.show != nil {
 		b := old.Bounds()
@@ -80,6 +86,7 @@ func (w *workspace) setSticky(v bool) {
 		old.Close() // the window shown now is w.win: closing the old one closes nothing of w's
 		w.win.Focus()
 	}
+	x.sync()
 	syncMenus(w.active())
 	g.touch()
 	w.redraw()
@@ -130,14 +137,15 @@ func (w *workspace) toggleSticky() {
 
 // unstick shows the documents of the sticky note of w as tabs again: in
 // the window with tabs last focused, right after its tab shown, as the
-// note closes. With no other window with tabs, the note becomes one.
+// note closes. With no other window with tabs, the note becomes one, as does
+// a note that was a window with a folder open, which it has again.
 func (w *workspace) unstick() {
 	g := w.group()
 	d := g.desk()
 	if !w.sticky {
 		return
 	}
-	if d == nil || d == w {
+	if d == nil || d == w || w.folder != nil && w.folder.root != "" {
 		w.setSticky(false)
 		return
 	}

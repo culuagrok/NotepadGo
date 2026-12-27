@@ -34,6 +34,18 @@ NotepadGo updates itself. It checks for a new version in the background and asks
   [![Task, account and subscription trackers with times in their dates, counting down “in 2d 20h”, “2d 20h left” and “In 2d 20h”](timed-countdowns.png)](timed-countdowns.png)
 - **Encodings and line endings**: detected when a file opens, and changeable from the File menu.
 
+### Folders and Explorer
+
+Choose **File > Open Folder…**, or drop a folder on the window, to browse it in **Explorer** beside your tabs. Press **Ctrl+B** (View > Explorer) to hide or show it; with no folder open, Ctrl+B asks for one. **File > Close Folder** closes the folder and leaves your tabs open.
+
+- Click a file to open it in a tab. A file that is open already, in any window, comes to the front with its unsaved changes. Click a folder to expand it, and drag the edge of Explorer to change its width.
+- With the keyboard, use ↑ and ↓ to move, → and ← to expand and collapse, Enter to open, and Esc to go back to the editor. Letters go to the next name that starts with them.
+- Right-click a file or folder for **New File…**, **New Folder…**, **Rename…**, **Copy Path**, showing it in the system's file manager, and moving it to the Recycle Bin or Trash. Right-click the empty space for the folder itself.
+- Explorer lists hidden files too. It reads folders as you expand them and does not watch them: use the refresh button after another program changes files. Links and junctions to folders are listed but not expanded.
+- Each window has its own folder, and the next launch brings it back. In a window too narrow for both, Explorer makes way for the editor until there is room.
+
+**Safety limits.** Creating and renaming never replace a file or folder of the same name. An item can't be renamed or trashed while it, or anything inside it, is open in a tab or is another window's folder: close that first. Moving to the Recycle Bin or Trash always asks, and when the system can't do it, the item stays where it is. NotepadGo never deletes it permanently instead.
+
 ### Command palette and Quick Open
 
 Press **Ctrl+Shift+P** to see the last three commands you ran from the palette, most recent first. Press **Enter** to repeat the first one, use ↑ and ↓ to choose another, or start typing to search all commands. Esc closes the palette. On macOS use Command in place of Ctrl.
@@ -44,7 +56,7 @@ Press **Ctrl+Shift+P** to see the last three commands you ran from the palette, 
 
 - Search **Selection** for multi-cursor actions or **Window** to manage windows. macOS also keeps its native Window menu.
 - **Change Font** searches installed font families. Type `mono` to find monospaced fonts. In Paper Mode it changes the handwriting font, leaving the regular editor font intact. **Reset Font** restores the default for the active mode. Normal windows and sticky notes remember separate fonts and zoom levels across restarts.
-- **Ctrl+P** searches filenames and paths across open windows, recent files, and the current file's folder and subfolders. Type a few letters in order, such as `rme` for `README.md`. Selecting an open document switches to its tab. The folder search skips dot folders, `node_modules`, symlinks and volume roots, and stops at 10,000 results.
+- **Ctrl+P** searches filenames and paths across open windows, recent files, and the folder open in Explorer with its subfolders, even while Explorer is hidden. With no folder open, it looks in the current file's folder instead. Type a few letters in order, such as `rme` for `README.md`. Selecting an open document switches to its tab. The folder search skips dot folders, `node_modules` and symlinks, and stops at 10,000 results. It does not search a whole drive such as `C:\`: open a folder in it.
 - Try **Sort Lines**, **Unique Lines**, **Uppercase**, **Snake Case**, **Trim Trailing Whitespace**, **Tabs → Spaces** or **Spaces → Tabs**. Tab conversion uses four-column stops.
 - Search **Height**, **Alphabetic**, **Katakana** or **Hiragana** for width and kana conversions. For example, **Full Height → Half Height** changes `Ａ１ ひらがな` to `A1 ﾋﾗｶﾞﾅ`, and **Half Height Katakana → Full Katakana** changes `ｶﾞ` to `ガ`. Width, kana and tab conversions act on each selection, or the whole document when nothing is selected. Ctrl+Z undoes the changes together.
 
@@ -96,13 +108,13 @@ Search **SJIS** in the palette or use the shortcuts below. The editor displays U
 - A find panel at the bottom of the window (Ctrl+F) with **regex**, **match case**, **whole word** and **in selection**, and a live match count.
 - **Replace** (Ctrl+H) and **Replace All** in a single undo step. Regex replacements accept `\1` or `$1` for groups.
 - **Find All** (Alt+Enter) selects every match, so typing edits all of them at once.
-- **Search All Notes** (Ctrl+Shift+F) looks through every open tab, sticky note and window at once, unsaved notes included, then through recent files and the current file's folder and subfolders. Matches are grouped by document with their line. Use ↑ and ↓ to choose one and Enter to jump to it, then F3 for the next match in that document. Select a word first to search for it. Turn off **Files** (Alt+F) to search only what is open; regex (Alt+R), match case (Alt+C) and whole word (Alt+W) work here too. The file search skips what Quick Open skips, files over 4 MB, files that aren't text and OneDrive files that aren't downloaded.
+- **Search All Notes** (Ctrl+Shift+F) looks through every open tab, sticky note and window at once, unsaved notes included, then through recent files and the folder open in Explorer, or the current file's folder when none is, with subfolders. Matches are grouped by document with their line. Use ↑ and ↓ to choose one and Enter to jump to it, then F3 for the next match in that document. Select a word first to search for it. Turn off **Files** (Alt+F) to search only what is open; regex (Alt+R), match case (Alt+C) and whole word (Alt+W) work here too. The file search skips what Quick Open skips, files over 4 MB, files that aren't text and OneDrive files that aren't downloaded.
 
 ### Windows and sessions
 - **Reopen Closed Tab** (Ctrl+Shift+T) brings back the last tab you closed, where it was, with its undo history and any changes you chose not to save. Press it again for the one before, up to 20. Sticky notes come back as sticky notes. Closed tabs are kept in memory only, so quitting forgets them.
 - **Session snapshot**, as in Notepad++: quitting never asks you to save. The next launch reopens your tabs, unsaved text included.
 - When another app edits the same file, NotepadGo merges changes on separate lines. If the same lines changed, choose **Merge** to review the conflicts, **Keep Mine**, **Save As** or **Revert**.
-- Drag files onto the window to open them. Drag a tab out of the window to give it its own window.
+- Drag files onto the window to open them, or a folder to browse it in Explorer. Drag a tab out of the window to give it its own window.
 - Light and dark themes that follow the system, or switch them with Ctrl+Shift+D. View > Theme also has Paper (warm, yellowed paper like an old book) and Mint, and three dark ones: Gray, Midnight and Coffee. Your choice is kept for the next launch.
 - Sticky notes: right-click a tab and choose Open as Sticky Note, or press Ctrl+Alt+N (View > Sticky Note), and the document becomes a small note with no title bar, menu bar, tabs or status bar, only a slim bar you drag it by. Give each note its own color (yellow, green, pink, purple, blue, orange, charcoal, or the theme's) with the drop button or a right-click on its bar. Click the pin to keep it on top of other windows (it turns red; Ctrl+Alt+T or View > Always on Top too). Ctrl+Alt+N on a window with several tabs makes only the tab shown a note. Ctrl+N in a note makes another note; a file opened from a note asks whether to open it in a new sticky note or in place of the note's document, Alt shows the menus, and the window button (or Ctrl+Alt+N again) puts it back among the tabs of your window, or turns it into a window when you have none. Notes come back, pinned or not, at the next launch.
 
@@ -116,6 +128,7 @@ Use **File > Preferences** (Ctrl+,) to search settings or **File > Keyboard Shor
 | --- | --- |
 | Command Palette | Ctrl+Shift+P |
 | Quick Open | Ctrl+P |
+| Show / hide Explorer | Ctrl+B |
 | New tab / Close tab | Ctrl+N / Ctrl+W |
 | Reopen closed tab | Ctrl+Shift+T |
 | Save / Save all | Ctrl+S / Ctrl+Alt+S |

@@ -74,6 +74,11 @@ type sessionWindow struct {
 	Pinned bool `json:"pinned,omitempty"`
 	// Color is the color of the note, "" for the theme's.
 	Color string `json:"color,omitempty"`
+	// Folder is the folder open in the window, Explorer whether the window
+	// shows it, and ExplorerWidth how wide, absent for the first width.
+	Folder        string  `json:"folder,omitempty"`
+	Explorer      bool    `json:"explorer,omitempty"`
+	ExplorerWidth float32 `json:"explorerWidth,omitempty"`
 }
 
 type sessionData struct {
@@ -270,6 +275,7 @@ func (g *group) snapshot() (sessionData, map[string]backup) {
 	texts := map[string]backup{}
 	for _, w := range g.windows {
 		sw := sessionWindow{Sticky: w.sticky, Pinned: w.pinned, Color: w.color}
+		w.explorer().keep(&sw)
 		for i, n := range w.notes {
 			if n.path == "" && n.code.Buffer.Len() == 0 && !n.paper && n.backgrounds == (backgroundSet{}) {
 				continue // an empty untitled tab has nothing to keep
@@ -287,7 +293,7 @@ func (g *group) snapshot() (sessionData, map[string]backup) {
 				texts[n.id] = backup{n.rev, n.text()}
 			}
 		}
-		if len(sw.Tabs) == 0 {
+		if len(sw.Tabs) == 0 && sw.Folder == "" {
 			continue
 		}
 		w.keepPlace()
@@ -459,6 +465,10 @@ func (w *workspace) restore() {
 					dst.cur = len(dst.notes) - 1
 				}
 			}
+		}
+		dst.explorer().restore(sw)
+		if sw.Folder != "" && len(dst.notes) == 0 {
+			dst.newTab() // the folder is all it had
 		}
 		if dst != w && len(dst.notes) == 0 {
 			g.windows = slices.DeleteFunc(g.windows, func(o *workspace) bool { return o == dst })

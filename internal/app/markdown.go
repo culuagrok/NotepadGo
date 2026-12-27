@@ -234,6 +234,11 @@ func (n *note) editorPane() {
 		ed = editor.View(n.code).Key("editor").Style(s.Grow(1), s.Width(s.Fill)).AutoFocus()
 		n.width = ed.Size()
 		if n.ws != nil {
+			ui.Watch(n.ws.editorFocus.Get, func(v, was uint64) {
+				if v != was {
+					ed.Focus(ui.FocusOptions{PreventScroll: true})
+				}
+			})
 			ui.Watch(ed.Focused, func(on, _ bool) {
 				if !on {
 					n.ws.chordState = pendingKeys{}
