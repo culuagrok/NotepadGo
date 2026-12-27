@@ -17,8 +17,15 @@ import (
 
 // claims are the paths being worked on, of every window.
 type claims struct {
-	mu   sync.Mutex
-	list []*claim
+	mu        sync.Mutex
+	list      []*claim
+	completed uint64 // Explorer operations finished, including while a read was in flight
+}
+
+func (l *claims) version() uint64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.completed
 }
 
 // claim is the paths of one operation or save, until release.
@@ -48,12 +55,29 @@ func (l *claims) add(c *claim) (others []*claim) {
 func (c *claim) release() {
 	c.set.mu.Lock()
 	c.set.list = slices.DeleteFunc(c.set.list, func(o *claim) bool { return o == c })
+	if !c.save {
+		c.set.completed++
+	}
 	waiting := c.waiting
 	c.waiting = nil
 	c.set.mu.Unlock()
 	for _, run := range waiting {
 		run()
 	}
+}
+
+// retryRead covers both an operation still under way and one that finished
+// between reading a file or folder and applying the result on the main thread.
+// Check the version last, in case the operation just left the list.
+func (g *group) retryRead(path string, before uint64, again func()) bool {
+	if g.waits(path, again) {
+		return true
+	}
+	if before != g.claims.version() {
+		again()
+		return true
+	}
+	return false
 }
 
 // holds reports whether path is claimed by c, or below what is, by whatever
@@ -63,16 +87,26 @@ func (c *claim) holds(path string) bool {
 	if c.ref.info != nil && c.ref.holds(path) || c.to != "" && within(c.to, path) {
 		return true
 	}
-	if c.in == nil {
+	// Once the source disappears, compare its name and parent as well.
+	// Renames stay in one directory, so both names share the same parent.
+	parent := c.in
+	source, target := "", ""
+	if len(c.ref.above) > 0 {
+		parent = c.ref.above[0].info
+		source = pathKey(filepath.Base(c.ref.path))
+	}
+	if parent == nil {
 		return false
 	}
-	name := pathKey(filepath.Base(c.to))
+	if c.to != "" {
+		target = pathKey(filepath.Base(c.to))
+	}
 	for _, p := range []string{filepath.Clean(path), resolved(path)} {
 		for dir := filepath.Dir(p); dir != p; p, dir = dir, filepath.Dir(dir) {
-			if pathKey(filepath.Base(p)) != name {
+			if name := pathKey(filepath.Base(p)); name != source && name != target {
 				continue
 			}
-			if info, err := os.Stat(dir); err == nil && os.SameFile(info, c.in) {
+			if info, err := os.Stat(dir); err == nil && os.SameFile(info, parent) {
 				return true
 			}
 		}

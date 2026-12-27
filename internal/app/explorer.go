@@ -552,9 +552,11 @@ func (x *explorer) openFolder(path, note string) {
 	}
 	x.supersede()
 	turn, read := x.opening, x.read
+	g := w.group()
 	ctx, cancel := context.WithCancel(context.Background())
 	x.giveUp = cancel
 	x.async(func() func() {
+		before := g.claims.version()
 		root, err := folderPath(path)
 		var items []treeItem
 		var info fs.FileInfo
@@ -571,7 +573,7 @@ func (x *explorer) openFolder(path, note string) {
 				tellUser(w, "“"+folderName(root)+"” could not be opened.", root+"\n\n"+plainError(err))
 				return
 			}
-			if w.group().waits(root, func() {
+			if g.retryRead(root, before, func() {
 				w.later(func() {
 					if turn == x.opening { // no other was asked for since
 						x.openFolder(path, note)

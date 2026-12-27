@@ -242,6 +242,34 @@ func (w *workspace) openNote(path string) *note {
 	return nil
 }
 
+// readForOpen reads on a worker and returns the main-thread action. If
+// Explorer moved something meanwhile, repeat the read with the same action
+// (including a sticky note's choice or a search result's selection).
+func (w *workspace) readForOpen(g *group, path string, ready func(string, textfile.File, textfile.Stamp, error)) func() {
+	before := g.claims.version()
+	f, st, err := textfile.Load(path, "")
+	return func() {
+		if w.closed {
+			return
+		}
+		retry := func() {
+			w.later(func() {
+				if w.closed {
+					return
+				}
+				if w.win == nil {
+					w.readForOpen(g, path, ready)()
+					return
+				}
+				go func() { w.later(w.readForOpen(g, path, ready)) }()
+			})
+		}
+		if !g.retryRead(path, before, retry) {
+			ready(path, f, st, err)
+		}
+	}
+}
+
 // openRead shows the file read from path in a tab, or the tab that has it
 // already, in whichever window, or tells why it could not be read.
 func (w *workspace) openRead(path string, f textfile.File, st textfile.Stamp, err error) {
@@ -251,15 +279,6 @@ func (w *workspace) openRead(path string, f textfile.File, st textfile.Stamp, er
 			o.win.Show()
 			o.win.Focus()
 		}
-		return
-	}
-	if w.group().waits(path, func() {
-		w.later(func() {
-			if !w.closed {
-				w.open([]string{path})
-			}
-		})
-	}) {
 		return
 	}
 	if err != nil {
@@ -283,10 +302,10 @@ func (w *workspace) open(paths []string) {
 		w.openNow(paths)
 		return
 	}
+	g := w.group()
 	go func() {
 		for _, p := range paths {
-			f, st, err := textfile.Load(p, "")
-			w.later(func() { w.openRead(p, f, st, err) })
+			w.later(w.readForOpen(g, p, w.openRead))
 		}
 	}()
 }
@@ -294,8 +313,7 @@ func (w *workspace) open(paths []string) {
 // openNow opens files in tabs before the window shows.
 func (w *workspace) openNow(paths []string) {
 	for _, p := range paths {
-		f, st, err := textfile.Load(p, "")
-		w.openRead(p, f, st, err)
+		w.readForOpen(w.group(), p, w.openRead)()
 	}
 }
 

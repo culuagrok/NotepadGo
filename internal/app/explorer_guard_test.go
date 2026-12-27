@@ -223,6 +223,102 @@ func TestClaims(t *testing.T) {
 	}
 }
 
+// Deliver the original read only after the rename has released its claim.
+func TestOpenReadAcrossRename(t *testing.T) {
+	w, x, at, _ := opsFixture(t, "a.md", "other.md")
+	o := w.group().newWorkspace()
+	o.newTab()
+	rename := func(from, to string) {
+		t.Helper()
+		x.askName(renameEntry, at(from))
+		x.submit(to)
+		if _, err := os.Stat(at(to)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deliver := o.readForOpen(w.group(), at("a.md"), o.openRead)
+	rename("a.md", "b.md")
+	deliver()
+	if o.active().path != "" {
+		t.Fatalf("opened the old path %q", o.active().path)
+	}
+
+	// If another file now has that path, read its contents afresh.
+	deliver = o.readForOpen(w.group(), at("b.md"), o.openRead)
+	rename("b.md", "c.md")
+	rename("other.md", "b.md")
+	deliver()
+	if o.active().path != at("b.md") || o.active().text() != "text of other.md" {
+		t.Fatalf("opened %q with %q", o.active().path, o.active().text())
+	}
+}
+
+// The old name can disappear before the claim is released. It must still
+// cover a read made through a different name for the same parent directory.
+func TestOpenReadDuringAliasRename(t *testing.T) {
+	w, x, at, _ := opsFixture(t, "a.md")
+	alias := filepath.Join(t.TempDir(), "alias")
+	if !makeLink(t, x.root, alias) {
+		t.Skip("no links here")
+	}
+	x.openFolder(alias, "")
+	g := w.group()
+	deliver := w.readForOpen(g, at("a.md"), w.openRead)
+	ref := x.refer(filepath.Join(alias, "a.md"))
+	if err := ref.look(); err != nil {
+		t.Fatal(err)
+	}
+	c := &claim{ref: ref, to: filepath.Join(alias, "b.md"), in: ref.above[0].info}
+	g.claims.add(c)
+	if err := os.Rename(ref.path, c.to); err != nil {
+		t.Fatal(err)
+	}
+	deliver()
+	c.release()
+	if w.active().path != "" {
+		t.Fatalf("opened stale path %q during rename", w.active().path)
+	}
+}
+
+func TestReopenWhileClaimed(t *testing.T) {
+	w, _, at, _ := opsFixture(t, "a.md", "b.md")
+	w.openNow([]string{at("a.md"), at("b.md")})
+	a, b := w.notes[0], w.notes[1]
+	w.remove(a)
+	c := &claim{ref: refer(t, a.path)}
+	w.group().claims.add(c)
+	w.reopenClosed()
+	if w.indexOf(a) >= 0 {
+		t.Fatal("opened before release")
+	}
+	w.remove(b)
+	c.release()
+	if w.active() != a || w.indexOf(b) >= 0 {
+		t.Fatal("the delayed command reopened a different tab")
+	}
+	w.reopenClosed()
+	if w.active() != b {
+		t.Fatal("lost the tab closed while waiting")
+	}
+}
+
+func TestSearchFolderHardLink(t *testing.T) {
+	w, x, at, _ := opsFixture(t, "a.md", "sub/c.md")
+	if err := os.Link(at("a.md"), at("sub/b.md")); err != nil {
+		t.Skip(err)
+	}
+	w.openNow([]string{at("a.md")})
+	w.active().setText("unsaved")
+	// c.md is a different file even when its size matches the open file.
+	if err := os.WriteFile(at("sub/c.md"), []byte("text of c.md"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	docs := nearbyDocs(context.Background(), x.root, w.searchTabs(), nil)
+	if len(docs) != 1 || docs[0].path != at("sub/c.md") {
+		t.Fatalf("disk matches beside the open tab: %v", docs)
+	}
+}
+
 // A recent file that a tab has by another path is not listed again.
 func TestRecentFilesThroughLink(t *testing.T) {
 	notes, at := planFolder(t)

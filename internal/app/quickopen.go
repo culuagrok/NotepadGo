@@ -174,7 +174,12 @@ func nearbyFiles(ctx context.Context, root string, tabs []command.Item, recent [
 	// A file that a tab has by another path, as through a link, is not
 	// listed: search would find what is on disk beside what the tab has.
 	seen := map[string]bool{}
+	// A hard link can have another name, and the file may have grown since
+	// the open tabs were identified.
 	var open []fs.FileInfo
+	inTab := func(info fs.FileInfo) bool {
+		return slices.ContainsFunc(open, func(o fs.FileInfo) bool { return os.SameFile(o, info) })
+	}
 	near := root != "" && !isVolumeRoot(root)
 	var tabIDs, recentIDs []<-chan fileID
 	if near || len(recent) > 0 {
@@ -233,7 +238,7 @@ func nearbyFiles(ctx context.Context, root string, tabs []command.Item, recent [
 			return items
 		}
 		if id.info != nil {
-			if seen[key(id.real)] || slices.ContainsFunc(open, func(o fs.FileInfo) bool { return os.SameFile(o, id.info) }) {
+			if seen[key(id.real)] || inTab(id.info) {
 				continue
 			}
 		}
@@ -259,6 +264,11 @@ func nearbyFiles(ctx context.Context, root string, tabs []command.Item, recent [
 				return fs.SkipDir
 			}
 		} else if d.Type().IsRegular() {
+			if len(open) > 0 {
+				if info, err := d.Info(); err == nil && inTab(info) {
+					return nil
+				}
+			}
 			add(path, path)
 		}
 		return nil

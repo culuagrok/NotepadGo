@@ -373,9 +373,8 @@ func (w *workspace) openMatch(r searchRow, q searchQuery) {
 		}
 	}
 	load := func() {
-		f, st, err := textfile.Load(r.doc.path, "")
-		t.later(func() {
-			t.openRead(r.doc.path, f, st, err)
+		t.later(t.readForOpen(g, r.doc.path, func(path string, f textfile.File, st textfile.Stamp, err error) {
+			t.openRead(path, f, st, err)
 			if err == nil {
 				if o, n := g.find(r.doc.path); n != nil {
 					n.showMatch(r, q)
@@ -385,7 +384,7 @@ func (w *workspace) openMatch(r searchRow, q searchQuery) {
 					}
 				}
 			}
-		})
+		}))
 	}
 	if t.win == nil {
 		load()

@@ -59,13 +59,22 @@ func (w *workspace) reopenClosed() {
 	if len(g.closedTabs) == 0 {
 		return
 	}
-	last := len(g.closedTabs) - 1
-	ct := g.closedTabs[last]
-	if ct.n.path != "" && g.waits(ct.n.path, func() { w.later(w.reopenClosed) }) {
+	w.reopenTab(g.closedTabs[len(g.closedTabs)-1].n)
+}
+
+// Another tab can close while Explorer is busy. Retry the same note,
+// provided it is still in the history.
+func (w *workspace) reopenTab(n *note) {
+	g := w.group()
+	i := slices.IndexFunc(g.closedTabs, func(ct closedTab) bool { return ct.n == n })
+	if i < 0 || w.closed {
 		return
 	}
-	g.closedTabs = slices.Delete(g.closedTabs, last, last+1)
-	n := ct.n
+	if n.path != "" && g.waits(n.path, func() { w.later(func() { w.reopenTab(n) }) }) {
+		return
+	}
+	ct := g.closedTabs[i]
+	g.closedTabs = slices.Delete(g.closedTabs, i, i+1)
 	if n.path != "" {
 		if o, open := g.find(n.path); open != nil {
 			// The file was opened again since. Only what the closed tab had

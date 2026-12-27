@@ -61,6 +61,8 @@ Follow the [feature plan](file-explorer-plan.md) for user-facing behavior and th
 
 **Second review.** Five findings, all confirmed and fixed, the first three with tests that failed before: New File could leave the opened folder through a folder replaced by a junction; a file could be opened in a folder on its way to the trash; a recent file open by another path was searched on disk as well; the hard-link fallback on Linux could report a rename that was not complete, or remove a file that took the old one's place; the case-only fallback on macOS could replace a file where case counts. A fresh agent review of those fixes found three smaller problems (waiting on a drive that is gone, twice, and a folder that opened late over a later choice), fixed too. The full suite, and the feature's tests on Linux with the race detector, pass again.
 
+**Third review.** Removed the Linux hard-link fallback because its cleanup could delete a replacement file. File and folder opens now retry stale reads after Explorer operations. A delayed reopen keeps the requested tab, and folder searches skip hard links to open files. A fresh review caught a rename through a junction while an open request was pending, covered by a new regression test. The Windows suite, MyGo vet, 11 targeted Linux tests with the race detector in WSL and the Windows test build passed.
+
 **Open boxes.**
 
 - No-replace rename is tested on Windows and Linux. On macOS (`RENAME_EXCL`) it only compiles: run `TestRenameExclusive` there.
@@ -72,4 +74,4 @@ Follow the [feature plan](file-explorer-plan.md) for user-facing behavior and th
 
 - MyGo runs the system's trash on the main thread, so trashing a very large folder holds up every window (about 9 seconds for 20,000 files). A toast says so first.
 - If the window closes while an item is being renamed or trashed, a failure is not reported and other windows need a refresh.
-- On Linux drives without a no-replace rename, folders can't be renamed: NotepadGo refuses and says why.
+- On Linux drives without atomic no-replace rename, Explorer refuses both file and folder renames and explains why.
