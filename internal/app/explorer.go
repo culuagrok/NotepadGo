@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -51,7 +52,8 @@ type treeItem struct {
 // dirState is what a folder held when it was last read.
 type dirState struct {
 	items  []treeItem
-	err    error // why it could not be read
+	info   fs.FileInfo // the folder itself then, to tell another in its place
+	err    error       // why it could not be read
 	loaded bool
 	stale  bool   // read it again when it next shows
 	seq    uint64 // the read awaited, 0 for none
@@ -282,6 +284,7 @@ func (x *explorer) load(dir string) {
 	seq, gen, read, root := x.seq, x.gen, x.read, dir == x.root
 	x.changed()
 	x.async(func() func() {
+		info, _ := statEntry(dir, root) // nil when read fails too
 		items, err := read(ctx, dir, root)
 		return func() {
 			cancel()
@@ -289,6 +292,7 @@ func (x *explorer) load(dir string) {
 			if x.gen != gen || x.dirs[dir] != d || d.seq != seq {
 				return
 			}
+			d.info = info
 			x.loaded(dir, d, items, err)
 		}
 	})
@@ -553,7 +557,9 @@ func (x *explorer) openFolder(path, note string) {
 	x.async(func() func() {
 		root, err := folderPath(path)
 		var items []treeItem
+		var info fs.FileInfo
 		if err == nil {
+			info, _ = statEntry(root, true)
 			items, err = read(ctx, root, true)
 		}
 		return func() {
@@ -565,7 +571,16 @@ func (x *explorer) openFolder(path, note string) {
 				tellUser(w, "“"+folderName(root)+"” could not be opened.", root+"\n\n"+plainError(err))
 				return
 			}
-			x.setRoot(root, items)
+			if w.group().waits(root, func() {
+				w.later(func() {
+					if turn == x.opening { // no other was asked for since
+						x.openFolder(path, note)
+					}
+				})
+			}) {
+				return
+			}
+			x.setRoot(root, items, info)
 			if note != "" && x.toast != nil {
 				x.toast(note)
 			}
@@ -573,8 +588,8 @@ func (x *explorer) openFolder(path, note string) {
 	})
 }
 
-// setRoot makes root, which holds items, the folder of the window.
-func (x *explorer) setRoot(root string, items []treeItem) {
+// setRoot makes root, which is info and holds items, the folder of the window.
+func (x *explorer) setRoot(root string, items []treeItem, info fs.FileInfo) {
 	if x.root != root {
 		x.clear()
 		x.root = root
@@ -586,7 +601,7 @@ func (x *explorer) setRoot(root string, items []treeItem) {
 		x.dirs[root] = d
 	}
 	d.stop()
-	d.stale = false
+	d.stale, d.info = false, info
 	x.loaded(root, d, items, nil)
 	x.wantFocus()
 	x.rootChanged()

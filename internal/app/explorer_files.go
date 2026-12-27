@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -70,41 +72,122 @@ func reservedName(name string) bool {
 
 var (
 	errNoSafeRename = errors.New("this drive can't rename without the risk of replacing another file")
-	errEntryChanged = errors.New("it changed on disk since. Refresh and try again")
+	errEntryChanged = errors.New("it changed on disk since Explorer read it. Look at the tree again, which is up to date now, and start over")
 )
+
+// statEntry looks at path itself, or, for the folder of a window, which may
+// be reached through a link, at what it leads to.
+func statEntry(path string, root bool) (fs.FileInfo, error) {
+	stat := os.Lstat
+	if root {
+		stat = os.Stat
+	}
+	info, err := stat(path)
+	if err == nil {
+		// Windows reads what tells a file from another when it is first
+		// asked: ask now, not once something else may have taken its place.
+		os.SameFile(info, info)
+	}
+	return info, err
+}
+
+// kindOf is what the tree shows an entry as.
+func kindOf(info fs.FileInfo) entryKind {
+	switch {
+	case isLink(fs.FileInfoToDirEntry(info)):
+		return kindLink
+	case info.IsDir():
+		return kindDir
+	}
+	return kindFile
+}
+
+// treeFolder is a folder on the way to an entry, as the tree has it.
+type treeFolder struct {
+	path string
+	info fs.FileInfo // nil when the tree does not show what is in it
+}
 
 // entryRef is an entry as it was when the user chose what to do with it.
 type entryRef struct {
-	path string
-	info fs.FileInfo
-	root bool   // the folder of the window, which may be reached through a link
-	gen  uint64 // the folder the window had
+	path   string
+	info   fs.FileInfo
+	root   bool         // the folder of the window, which may be reached through a link
+	gen    uint64       // the folder the window had
+	kind   entryKind    // what the tree shows it as
+	listed bool         // the tree shows it
+	above  []treeFolder // the folders it is in, up to the one of the window
 }
 
-func (r entryRef) stat() (fs.FileInfo, error) {
+// refer returns the entry at path as the tree has it. Nothing is done to it
+// before look.
+func (x *explorer) refer(path string) entryRef {
+	known := func(dir string) fs.FileInfo {
+		if d := x.dirs[dir]; d != nil && d.loaded && !d.stale && d.seq == 0 {
+			return d.info
+		}
+		return nil
+	}
+	r := entryRef{path: path, info: known(path), root: path == x.root, gen: x.gen}
 	if r.root {
-		return os.Stat(r.path)
+		return r
 	}
-	return os.Lstat(r.path)
+	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+		r.above = append(r.above, treeFolder{dir, known(dir)})
+		if dir == x.root || dir == filepath.Dir(dir) {
+			break
+		}
+	}
+	if d := x.dirs[filepath.Dir(path)]; d != nil {
+		for _, it := range d.items {
+			if it.path == path {
+				r.kind, r.listed = it.kind, true
+			}
+		}
+	}
+	return r
 }
 
-// refer returns the entry at path as it is now.
-func refer(path string, root bool, gen uint64) (entryRef, error) {
-	r := entryRef{path: path, root: root, gen: gen}
-	info, err := r.stat()
+// look looks at the entry, which has to be what the tree shows, and keeps
+// what it and the folders it is in are, for check.
+func (r *entryRef) look() error {
+	above := slices.Clone(r.above)
+	for i, dir := range above {
+		info, err := statEntry(dir.path, i == len(above)-1)
+		if err != nil {
+			return err
+		}
+		if above[i].info == nil {
+			above[i].info = info
+		}
+	}
+	info, err := statEntry(r.path, r.root)
 	if err != nil {
-		return r, err
+		return err
 	}
-	// Windows reads what tells a file from another when it is first asked:
-	// ask now, not once something else may have taken its place.
-	os.SameFile(info, info)
-	r.info = info
-	return r, nil
+	if r.listed && kindOf(info) != r.kind {
+		return errEntryChanged
+	}
+	r.above = above
+	if r.info == nil {
+		r.info = info
+	}
+	return r.check()
 }
 
-// check tells whether the entry is still the one the user chose.
+// check tells whether the entry is still the one the user chose, in the
+// same folders: with a link in place of one, its path leads elsewhere.
 func (r entryRef) check() error {
-	info, err := r.stat()
+	for i, dir := range r.above {
+		info, err := statEntry(dir.path, i == len(r.above)-1)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() || !os.SameFile(info, dir.info) {
+			return errEntryChanged
+		}
+	}
+	info, err := statEntry(r.path, r.root)
 	if err != nil {
 		return err
 	}
@@ -114,9 +197,29 @@ func (r entryRef) check() error {
 	return nil
 }
 
-// makeFile makes an empty file, and fails when path exists.
-func makeFile(path string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+// makeIn makes an empty file or a folder in the folder r, and fails when it
+// has an entry of that name. It holds the very folder the user chose:
+// whatever another program puts at its path, the entry is made there.
+func (r entryRef) makeIn(name string, folder bool) error {
+	dir, err := os.OpenRoot(r.path)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	info, err := dir.Stat(".")
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(info, r.info) {
+		return errEntryChanged
+	}
+	if folder {
+		return dir.Mkdir(name, 0o777)
+	}
+	f, err := dir.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	if errors.Is(err, syscall.EISDIR) { // on Windows, for a folder of that name
+		return &os.PathError{Op: "create", Path: filepath.Join(r.path, name), Err: fs.ErrExist}
+	}
 	if err != nil {
 		return err
 	}
@@ -338,9 +441,9 @@ func (d *nameDialog) title() (title, button string) {
 // new one for the entry there.
 func (x *explorer) askName(action nameAction, path string) {
 	w := x.w
-	gen, root, uses := x.gen, path == x.root, w.group().pathUses(w)
+	gen, ref, uses := x.gen, x.refer(path), w.group().pathUses(w)
 	x.async(func() func() {
-		ref, err := refer(path, root, gen)
+		err := ref.look()
 		if err == nil && action == renameEntry {
 			err = ref.free(uses)
 		}
@@ -354,7 +457,7 @@ func (x *explorer) askName(action nameAction, path string) {
 					verb = "renamed"
 				}
 				tellUser(w, fmt.Sprintf("“%s” can't be %s.", folderName(path), verb), fileError(err, folderName(path)))
-				w.group().reloadFolder(filepath.Dir(path))
+				x.readAfter(err, filepath.Dir(path))
 				return
 			}
 			x.naming.show(action, ref)
@@ -387,11 +490,20 @@ func (x *explorer) submitName() {
 		dir = filepath.Dir(ref.path)
 	}
 	path := filepath.Join(dir, name)
+	work := &claim{to: path, in: ref.info}
+	if action == renameEntry {
+		work.ref, work.in = ref, nil
+		if len(ref.above) > 0 {
+			work.in = ref.above[0].info
+		}
+	}
+	others := w.group().claims.add(work)
 	turn, uses := d.turn, w.group().pathUses(w)
 	d.problem.Set("")
 	d.busy.Set(true)
 	x.async(func() func() {
-		err := ref.check()
+		defer work.release()
+		err := work.clear(others)
 		if err == nil && action == renameEntry {
 			err = ref.free(uses)
 		}
@@ -399,11 +511,12 @@ func (x *explorer) submitName() {
 			err = unclaimed(path, action == renameEntry, uses)
 		}
 		if err == nil {
+			err = ref.check() // last, as the others take a while
+		}
+		if err == nil {
 			switch action {
-			case newFile:
-				err = makeFile(path)
-			case newFolder:
-				err = os.Mkdir(path, 0o777)
+			case newFile, newFolder:
+				err = ref.makeIn(name, action == newFolder)
 			case renameEntry:
 				err = renameExclusive(ref.path, path)
 			}
@@ -418,7 +531,7 @@ func (x *explorer) submitName() {
 				} else {
 					tellUser(w, "“"+name+"” could not be made.", fileError(err, name))
 				}
-				g.reloadFolder(dir)
+				x.readAfter(err, dir)
 				return
 			}
 			if d.turn == turn {
@@ -514,22 +627,23 @@ func trashDetail(r entryRef) string {
 // One the system can't put there stays.
 func (x *explorer) trashEntry(path string) {
 	w, g := x.w, x.w.group()
-	gen, uses := x.gen, g.pathUses(w)
 	name, dir := filepath.Base(path), filepath.Dir(path)
 	if path == x.root {
 		return
 	}
+	gen, ref, uses := x.gen, x.refer(path), g.pathUses(w)
 	failed := func(err error) {
 		log.Println("explorer:", err)
 		tellUser(w, fmt.Sprintf("“%s” can't be moved to the %s.", name, trashName(runtime.GOOS)), fileError(err, name))
+		x.readAfter(err, dir)
 	}
 	x.async(func() func() {
-		ref, err := refer(path, false, gen)
+		err := ref.look()
 		if err == nil {
 			err = ref.free(uses)
 		}
 		if err != nil {
-			return func() { failed(err); g.reloadFolder(dir) }
+			return func() { failed(err) }
 		}
 		if !confirmTrash(w, ref) {
 			return func() {}
@@ -538,6 +652,9 @@ func (x *explorer) trashEntry(path string) {
 			if x.gen != gen || w.sticky || w.closed {
 				return
 			}
+			// From here on, no window opens anything in it.
+			work := &claim{ref: ref}
+			others := g.claims.add(work)
 			uses, trash := g.pathUses(w), x.trash
 			// The system's trash holds up the windows while a large folder
 			// goes there: tell why, and let that show first.
@@ -546,12 +663,16 @@ func (x *explorer) trashEntry(path string) {
 				x.toast(fmt.Sprintf("Moving “%s” to the %s…", name, trashName(runtime.GOOS)))
 			}
 			x.async(func() func() {
+				defer work.release()
 				if told {
 					time.Sleep(150 * time.Millisecond)
 				}
-				err := ref.check()
+				err := work.clear(others)
 				if err == nil {
 					err = ref.free(uses)
+				}
+				if err == nil {
+					err = ref.check() // last, as the others take a while
 				}
 				if err == nil {
 					err = trash(path)
@@ -559,6 +680,7 @@ func (x *explorer) trashEntry(path string) {
 				return func() {
 					if err != nil {
 						failed(err)
+						return
 					}
 					g.reloadFolder(dir)
 				}
@@ -568,6 +690,15 @@ func (x *explorer) trashEntry(path string) {
 }
 
 // ---- After a change ----
+
+// readAfter reads dir again after err, and the whole tree when that is not
+// what is on disk.
+func (x *explorer) readAfter(err error, dir string) {
+	if errors.Is(err, errEntryChanged) || errors.Is(err, fs.ErrNotExist) {
+		x.refresh()
+	}
+	x.w.group().reloadFolder(dir)
+}
 
 // reloadFolder reads dir again in every window whose tree has it.
 func (g *group) reloadFolder(dir string) {

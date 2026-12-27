@@ -71,12 +71,24 @@ func TestRenameExclusive(t *testing.T) {
 		}
 		os.Remove(at("link2"))
 	}
-	if err := makeFile(at("b")); !errors.Is(err, fs.ErrExist) || read(t, at("b")) != "text of b" {
-		t.Errorf("making a file that exists: %v", err)
+	in := refer(t, dir)
+	for _, folder := range []bool{false, true} {
+		for _, name := range []string{"b", "full"} {
+			if err := in.makeIn(name, folder); !errors.Is(err, fs.ErrExist) || read(t, at("b")) != "text of b" {
+				t.Errorf("making %s, which exists: %v", name, err)
+			}
+		}
 	}
-	if err := makeFile(at("full")); err == nil {
-		t.Error("made a file over a folder")
+}
+
+// refer is the entry at path, by itself.
+func refer(t *testing.T, path string) entryRef {
+	t.Helper()
+	r := entryRef{path: path}
+	if err := r.look(); err != nil {
+		t.Fatal(err)
 	}
+	return r
 }
 
 // opsFixture opens a folder in a window whose work runs at once.
@@ -250,13 +262,11 @@ func TestGuardThroughLinks(t *testing.T) {
 	}
 	x.naming.close()
 	if runtime.GOOS == "windows" {
-		upper := entryRef{path: strings.ToUpper(at("real"))}
-		upper, err := refer(upper.path, false, 0)
-		if err != nil || !upper.holds(strings.ToLower(at("real/sub/a.md"))) {
-			t.Errorf("another case: %v", err)
+		if !refer(t, strings.ToUpper(at("real"))).holds(strings.ToLower(at("real/sub/a.md"))) {
+			t.Error("another case")
 		}
 	}
-	gone, _ := refer(at("real"), false, 0)
+	gone := refer(t, at("real"))
 	if !gone.holds(at("real/missing/new.md")) || gone.holds(at("really/a.md")) {
 		t.Error("files that are not there")
 	}

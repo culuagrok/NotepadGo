@@ -63,6 +63,7 @@ type group struct {
 	pictures       map[string]*backgroundPicture
 	recentCommands recentCommands
 	closedTabs     []closedTab // the last closed at the end (closedtabs.go)
+	claims         claims      // what Explorer works on (explorer_claims.go)
 
 	displays string      // the displays the windows are placed on (displaysKey)
 	settling *time.Timer // the displays change: displaysSettled is due

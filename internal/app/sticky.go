@@ -253,11 +253,15 @@ func (w *workspace) openInNote(paths []string) {
 		if choice == openCancel {
 			return
 		}
-		for i, p := range rest {
+		var load func(i int, p string)
+		load = func(i int, p string) {
 			f, st, err := textfile.Load(p, "")
 			w.later(func() {
 				if o, n := g.find(p); n != nil { // opened meanwhile
 					o.choose(n)
+					return
+				}
+				if g.waits(p, func() { go load(i, p) }) {
 					return
 				}
 				if err != nil {
@@ -272,6 +276,9 @@ func (w *workspace) openInNote(paths []string) {
 				}
 				w.replaceShown(cur, n)
 			})
+		}
+		for i, p := range rest {
+			load(i, p)
 		}
 	}
 	if w.win == nil {

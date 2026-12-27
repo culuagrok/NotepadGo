@@ -59,6 +59,8 @@ Follow the [feature plan](file-explorer-plan.md) for user-facing behavior and th
 
 **Review.** One fresh agent review. Fixed, each with a test: New File and Rename could take the name of a deleted file whose text only an open tab still had; reading the tree restarted Search All Notes; a link to a whole drive got past the volume-root guard; a rename that only changed case collapsed the folder. Also changed, without a test of its own: the hard-link fallback on Linux checks the file again before removing the old name; a toast shows before a folder is trashed; the message about a sticky note's folder says what to do.
 
+**Second review.** Five findings, all confirmed and fixed, the first three with tests that failed before: New File could leave the opened folder through a folder replaced by a junction; a file could be opened in a folder on its way to the trash; a recent file open by another path was searched on disk as well; the hard-link fallback on Linux could report a rename that was not complete, or remove a file that took the old one's place; the case-only fallback on macOS could replace a file where case counts. A fresh agent review of those fixes found three smaller problems (waiting on a drive that is gone, twice, and a folder that opened late over a later choice), fixed too. The full suite, and the feature's tests on Linux with the race detector, pass again.
+
 **Open boxes.**
 
 - No-replace rename is tested on Windows and Linux. On macOS (`RENAME_EXCL`) it only compiles: run `TestRenameExclusive` there.

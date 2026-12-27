@@ -253,6 +253,15 @@ func (w *workspace) openRead(path string, f textfile.File, st textfile.Stamp, er
 		}
 		return
 	}
+	if w.group().waits(path, func() {
+		w.later(func() {
+			if !w.closed {
+				w.open([]string{path})
+			}
+		})
+	}) {
+		return
+	}
 	if err != nil {
 		w.showError(fmt.Sprintf("“%s” could not be opened.", filepath.Base(path)), err)
 		return
@@ -343,6 +352,7 @@ func (w *workspace) save(n *note, mode saveMode, done func(ok bool)) {
 	n.saving = true
 	saveVer := n.code.Buffer.Version()
 	snap, path, st, conflict, name, enc := n.content(), n.path, n.stamp, n.conflict, n.title(), n.saved.Encoding
+	g := w.group()
 	go func() {
 		target := path
 		if mode == saveAs || target == "" {
@@ -389,7 +399,19 @@ func (w *workspace) save(n *note, mode saveMode, done func(ok bool)) {
 				return
 			}
 		}
+		// Explorer leaves a new place alone until the tab has it.
+		c := &claim{to: target, save: true}
+		if err := c.clear(g.claims.add(c)); err != nil {
+			c.release()
+			w.showErrorNow(fmt.Sprintf("“%s” could not be saved.", filepath.Base(target)), err)
+			w.later(func() { n.saving = false })
+			finish(false)
+			return
+		}
 		newSt, err := textfile.Store(target, snap)
+		if err != nil {
+			c.release()
+		}
 		if errors.Is(err, fs.ErrPermission) && mode != saveAs && w.askSaveElsewhere(filepath.Base(target)) {
 			w.later(func() { n.saving = false; w.save(n, saveAs, done) })
 			return
@@ -406,6 +428,7 @@ func (w *workspace) save(n *note, mode saveMode, done func(ok bool)) {
 		w.later(func() {
 			n.saving = false
 			n.path = target
+			c.release()
 			n.saved, n.stamp, n.conflict, n.missing = snap, newSt, false, false
 			if n.code.Buffer.Version() == saveVer {
 				n.code.Buffer.MarkSaved()

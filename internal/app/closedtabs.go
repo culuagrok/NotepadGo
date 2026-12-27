@@ -61,6 +61,9 @@ func (w *workspace) reopenClosed() {
 	}
 	last := len(g.closedTabs) - 1
 	ct := g.closedTabs[last]
+	if ct.n.path != "" && g.waits(ct.n.path, func() { w.later(w.reopenClosed) }) {
+		return
+	}
 	g.closedTabs = slices.Delete(g.closedTabs, last, last+1)
 	n := ct.n
 	if n.path != "" {
