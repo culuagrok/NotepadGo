@@ -4,8 +4,6 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/egoist/mygo"
-
 	"notepad/internal/textfile"
 )
 
@@ -28,7 +26,7 @@ type closedTab struct {
 	sticky bool       // it was a sticky note, with this look and place
 	pinned bool
 	color  string
-	bounds *mygo.Rectangle
+	places []place
 }
 
 // rememberClosed keeps n, whose tab at index at of w closes.
@@ -39,7 +37,8 @@ func (w *workspace) rememberClosed(n *note, at int) {
 	g := w.group()
 	ct := closedTab{n: n, w: w, at: at, sticky: w.sticky}
 	if w.sticky {
-		ct.pinned, ct.color, ct.bounds = w.pinned, w.color, w.windowBounds()
+		w.keepPlace()
+		ct.pinned, ct.color, ct.places = w.pinned, w.color, slices.Clone(w.places)
 	}
 	g.closedTabs = append(g.closedTabs, ct)
 	size := 0
@@ -86,11 +85,11 @@ func (w *workspace) reopenClosed() {
 	gone := !slices.Contains(g.windows, ct.w)
 	if ct.sticky && gone {
 		nw := g.newWorkspace()
-		nw.sticky, nw.pinned, nw.color, nw.bounds = true, ct.pinned, ct.color, ct.bounds
+		nw.sticky, nw.pinned, nw.color, nw.places = true, ct.pinned, ct.color, ct.places
 		nw.add(n, false)
 		g.focus(nw)
 		if g.show != nil {
-			if nw.bounds != nil {
+			if len(nw.places) > 0 {
 				g.show(nw, nil, 0, 0)
 			} else {
 				g.show(nw, w.cascade(), stickyWidth, stickyHeight)

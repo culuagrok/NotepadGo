@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -62,6 +63,9 @@ type group struct {
 	pictures       map[string]*backgroundPicture
 	recentCommands recentCommands
 	closedTabs     []closedTab // the last closed at the end (closedtabs.go)
+
+	displays string      // the displays the windows are placed on (displaysKey)
+	settling *time.Timer // the displays change: displaysSettled is due
 
 	// outlineWidth is how wide the outline is, in every window.
 	outlineWidth *ui.Signal[float32]

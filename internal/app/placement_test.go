@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo"
 )
 
-func TestMinimizedKeepsPlace(t *testing.T) {
+func TestSessionKeepsPlace(t *testing.T) {
 	dir := t.TempDir()
 	g := newGroup(newSession(filepath.Join(dir, "Session")))
 	desk := g.newWorkspace()
@@ -15,20 +15,19 @@ func TestMinimizedKeepsPlace(t *testing.T) {
 	sticky := desk.noteWith(testNote(t, filepath.Join(dir, "b.txt"), "b"))
 
 	want := mygo.Rectangle{X: 300, Y: 200, Width: 442, Height: 504}
-	sticky.keepBounds(want, false)
-	sticky.keepBounds(mygo.Rectangle{X: -32000, Y: -32000, Width: 180, Height: 120}, true)
+	sticky.keepBounds(want, false, nil)
 	if err := g.saveSessionNow(); err != nil {
 		t.Fatal(err)
 	}
 	r := newGroup(newSession(filepath.Join(dir, "Session")))
 	r.newWorkspace().restore()
-	if len(r.windows) != 2 || r.windows[1].bounds == nil || *r.windows[1].bounds != want {
-		t.Fatalf("a note minimized was not kept at %v: %+v", want, r.windows[len(r.windows)-1].bounds)
+	if len(r.windows) != 2 || len(r.windows[1].places) != 1 || r.windows[1].places[0].Bounds != want {
+		t.Fatalf("a note was not kept at %v: %+v", want, r.windows[len(r.windows)-1].places)
 	}
 
 	sticky.closeTab(sticky.active(), nil)
-	if ct := g.closedTabs[len(g.closedTabs)-1]; ct.bounds == nil || *ct.bounds != want {
-		t.Fatalf("a note closed minimized was not kept at %v: %v", want, ct.bounds)
+	if ct := g.closedTabs[len(g.closedTabs)-1]; len(ct.places) != 1 || ct.places[0].Bounds != want {
+		t.Fatalf("a note closed was not kept at %v: %v", want, ct.places)
 	}
 }
 
@@ -58,5 +57,56 @@ func TestReachable(t *testing.T) {
 		if got := reachable(tt.b, tt.sticky, tt.i, tt.displays); got != tt.want {
 			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
 		}
+	}
+}
+
+func TestPlacesByDisplays(t *testing.T) {
+	left := mygo.Display{Bounds: mygo.Rectangle{Width: 2560, Height: 1440}, WorkArea: mygo.Rectangle{Width: 2560, Height: 1392}, ScaleFactor: 1, Primary: true}
+	right := mygo.Display{Bounds: mygo.Rectangle{X: 2560, Width: 1920, Height: 1080}, WorkArea: mygo.Rectangle{X: 2560, Width: 1920, Height: 1032}, ScaleFactor: 1}
+	both, one := []mygo.Display{left, right}, []mygo.Display{left}
+	if displaysKey(both) != displaysKey([]mygo.Display{right, left}) || displaysKey(both) == displaysKey(one) {
+		t.Fatal("displaysKey does not tell sets of displays apart")
+	}
+
+	dir := t.TempDir()
+	g := newGroup(newSession(filepath.Join(dir, "Session")))
+	desk := g.newWorkspace()
+	desk.add(testNote(t, filepath.Join(dir, "a.txt"), "a"), false)
+	onRight, onLeft := mygo.Rectangle{X: 2700, Y: 100, Width: 700, Height: 500}, mygo.Rectangle{X: 40, Y: 60, Width: 700, Height: 500}
+	g.displays = displaysKey(both)
+	desk.keepBounds(onRight, false, both)
+	desk.keepBounds(mygo.Rectangle{X: 2552, Y: -8, Width: 1936, Height: 1048}, true, both)
+	g.displays = displaysKey(one)
+	desk.keepBounds(onLeft, false, one)
+	if err := g.saveSessionNow(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Started on one display, the window keeps its place on both.
+	r := newGroup(newSession(filepath.Join(dir, "Session")))
+	w := r.newWorkspace()
+	w.restore()
+	if p, known := w.placeOn(displaysKey(one)); !known || p.Bounds != onLeft || p.Maximized {
+		t.Errorf("on one display: %+v, %v", p, known)
+	}
+	if p, known := w.placeOn(displaysKey(both)); !known || p.Bounds != onRight || !p.Maximized {
+		t.Errorf("on both displays: %+v, %v", p, known)
+	}
+	if p, known := w.placeOn("others"); known || p.Bounds != onLeft {
+		t.Errorf("on others: %+v, %v", p, known)
+	}
+
+	// Maximized where it had no place: one in the middle to restore to.
+	r.displays = "others"
+	w.keepBounds(mygo.Rectangle{X: 2552, Y: -8, Width: 1936, Height: 1048}, true, both)
+	if p, _ := w.placeOn("others"); !p.Maximized || p.Bounds != (mygo.Rectangle{X: 3170, Y: 266, Width: 700, Height: 500}) {
+		t.Errorf("maximized on another display: %+v", p)
+	}
+	for i := range 2 * maxPlaces {
+		r.displays = string(rune('a' + i))
+		w.keepBounds(onLeft, false, one)
+	}
+	if len(w.places) != maxPlaces || w.places[0].Displays != r.displays {
+		t.Errorf("kept %d places, the last on %q", len(w.places), w.places[0].Displays)
 	}
 }

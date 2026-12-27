@@ -73,8 +73,9 @@ func (w *workspace) setSticky(v bool) {
 		} else if w.normal != nil {
 			width, height = w.normal.Width, w.normal.Height
 		} else {
-			width, height = 900, 640
+			width, height = deskWidth, deskHeight
 		}
+		w.places = nil // those of a window of the other kind, and size
 		g.show(w, &mygo.Point{X: b.X, Y: b.Y}, width, height)
 		old.Close() // the window shown now is w.win: closing the old one closes nothing of w's
 		w.win.Focus()

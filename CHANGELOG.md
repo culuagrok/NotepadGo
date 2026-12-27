@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Windows and sticky notes go back to their monitor when it returns. NotepadGo now remembers where each window was for every monitor setup: switch from two monitors to one and back, and each window returns to its place and size, maximized ones too, whether NotepadGo stayed open or was started again in between.
+
 ## 1.7.1
 
 - Sticky notes and windows that were minimized when NotepadGo quit no longer open off the screen, where only the taskbar showed them: they come back where they were, at the same size. Anything saved off the screen, or on a display that is no longer connected, now opens in the middle of the main display.

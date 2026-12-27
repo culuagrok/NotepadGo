@@ -38,15 +38,17 @@ type workspace struct {
 	edited bool
 	file   string
 
-	g      *group          // the app's windows; see group()
-	closed bool            // its window closes, its tabs gone
-	bounds *mygo.Rectangle // where the session had its window
-	placed *mygo.Rectangle // where its window was last, not minimized; see windowBounds()
-	sticky bool            // the window is a sticky note (sticky.go)
-	pinned bool            // the window stays above other windows
-	normal *mygo.Rectangle // where it was before it became a sticky note
-	color  string          // the color of its sticky note; "" the theme's
-	root   ui.Element      // the window's content
+	g      *group  // the app's windows; see group()
+	closed bool    // its window closes, its tabs gone
+	places []place // where its window was, by displays, the last first (placement.go)
+	// returning: its window, minimized or full screen as the displays
+	// changed, goes to its place on them once it no longer is.
+	returning bool
+	sticky    bool            // the window is a sticky note (sticky.go)
+	pinned    bool            // the window stays above other windows
+	normal    *mygo.Rectangle // where it was before it became a sticky note
+	color     string          // the color of its sticky note; "" the theme's
+	root      ui.Element      // the window's content
 
 	focusedAt  uint64  // when it was last focused, as its group counts (focus)
 	zoomScroll float32 // precise Ctrl+scroll short of a step in this window

@@ -167,6 +167,7 @@ func start() {
 	g.show = showWindow
 	g.quit = mygo.App.Quit
 	notepad = g
+	g.followDisplays()
 	w := g.newWorkspace()
 	w.restore()
 	g.loadPreferences()
@@ -217,19 +218,30 @@ func start() {
 }
 
 // showWindow makes the window of w: at pos and width by height when
-// given, else where the session had it, else, for the first window, where
-// it was last.
+// given, else where it was on the displays there are now, or last; the
+// first window with tabs, and a new one, where the system keeps it.
 func showWindow(w *workspace, pos *mygo.Point, width, height int) {
-	opts := mygo.WindowOptions{Title: titleName(), Width: 900, Height: 640, Content: ui.View(w.view)}
+	opts := mygo.WindowOptions{Title: titleName(), Width: deskWidth, Height: deskHeight, Content: ui.View(w.view)}
+	g := w.group()
+	index := slices.Index(g.windows, w)
+	p, known := w.placeOn(g.displays)
+	if len(w.places) > 0 {
+		p.Bounds = reachable(p.Bounds, w.sticky, index, mygo.Screen.Displays())
+	}
+	putBack := false
 	switch {
 	case pos != nil:
 		opts.Position = pos
-	case w.bounds != nil:
-		b := reachable(*w.bounds, w.sticky, slices.Index(w.group().windows, w), mygo.Screen.Displays())
-		opts.Position = &mygo.Point{X: b.X, Y: b.Y}
-		width, height = b.Width, b.Height
+	case len(w.places) > 0 && (w.sticky || index > 0):
+		opts.Position = &mygo.Point{X: p.Bounds.X, Y: p.Bounds.Y}
+		width, height = p.Bounds.Width, p.Bounds.Height
+		opts.Maximized = p.Maximized
 	default:
 		opts.StateKey = "note"
+		// The system keeps one place, whatever the displays: the window
+		// shows once moved to its place on these.
+		putBack = known
+		opts.Hidden = known
 	}
 	if width > 0 && height > 0 {
 		opts.Width, opts.Height = width, height
@@ -246,15 +258,28 @@ func showWindow(w *workspace, pos *mygo.Point, width, height int) {
 	opts.AlwaysOnTop = w.pinned
 	win := mygo.NewWindow(opts)
 	w.win = win
-	// Kept as it changes, for when the window is minimized.
+	w.returning = false
+	if putBack {
+		w.putBack(p)
+		win.Show()
+	}
+	// Kept as it changes, for when the window is minimized, or its display
+	// goes away.
 	keep := func() {
 		if w.win == win {
-			w.windowBounds()
+			w.keepPlace()
 		}
 	}
 	keep()
 	win.OnMove(keep)
 	win.OnResize(keep)
+	restored := func() {
+		if w.win == win {
+			w.restored()
+		}
+	}
+	win.OnRestore(restored)
+	win.OnLeaveFullScreen(restored)
 	// A window that becomes a sticky note, or a window again, is made
 	// anew (setSticky): the old one, closing, has nothing to do.
 	win.OnBlur(func() { w.chordState = pendingKeys{} })

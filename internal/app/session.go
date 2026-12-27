@@ -63,8 +63,10 @@ type sessionTab struct {
 type sessionWindow struct {
 	Active int          `json:"active"`
 	Tabs   []sessionTab `json:"tabs"`
-	// Bounds is where the window was; the first window's own place is
-	// kept by the system (WindowOptions.StateKey).
+	// Places is where the window was on each set of displays, the last
+	// first. Bounds is that last one, which sessions of 1.7.1 and before
+	// have alone.
+	Places []place         `json:"places,omitempty"`
 	Bounds *mygo.Rectangle `json:"bounds,omitempty"`
 	// Sticky tells that it was a sticky note, Pinned that it stayed above
 	// other windows.
@@ -288,7 +290,11 @@ func (g *group) snapshot() (sessionData, map[string]backup) {
 		if len(sw.Tabs) == 0 {
 			continue
 		}
-		sw.Bounds = w.windowBounds()
+		w.keepPlace()
+		if len(w.places) > 0 {
+			sw.Places = slices.Clone(w.places) // written on a goroutine
+			sw.Bounds = &sw.Places[0].Bounds
+		}
 		d.Windows = append(d.Windows, sw)
 	}
 	return d, texts
@@ -431,9 +437,10 @@ func (w *workspace) restore() {
 		dst := w
 		if i > 0 {
 			dst = g.newWorkspace()
-			dst.bounds = sw.Bounds
-		} else if sw.Sticky {
-			dst.bounds = sw.Bounds // the system keeps the place of a window with tabs
+		}
+		dst.places = sw.Places
+		if len(dst.places) == 0 && sw.Bounds != nil {
+			dst.places = []place{{Bounds: *sw.Bounds}}
 		}
 		dst.sticky, dst.pinned = sw.Sticky, sw.Pinned
 		if _, ok := noteColorByID(sw.Color); ok {
