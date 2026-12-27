@@ -543,9 +543,47 @@ func (w *workspace) openFolderDialog() {
 	})
 }
 
-// openFolder opens the folder at path in the window, in place of the one it
-// has, once it could be read. Then it tells note, unless that is "".
-func (x *explorer) openFolder(path, note string) {
+const (
+	folderAutomatic = "automatic"
+	folderNew       = "new window"
+	folderCurrent   = "current window"
+)
+
+func (x *explorer) rootMatches(info fs.FileInfo) bool {
+	d := x.dirs[x.root]
+	return d != nil && d.info != nil && info != nil && os.SameFile(d.info, info)
+}
+
+// Choose after the read succeeds. The user might have started typing or
+// another window might have opened this folder while the read was pending.
+func (w *workspace) folderWindow(root string, info fs.FileInfo) *workspace {
+	g := w.group()
+	for _, o := range g.windows {
+		x := o.folder
+		if o.closed || o.sticky || x == nil || x.root == "" {
+			continue
+		}
+		if x.root == root || x.rootMatches(info) {
+			return o
+		}
+	}
+	if g.openFoldersIn == folderCurrent {
+		return w
+	}
+	if g.openFoldersIn != folderNew && w.explorer().root == "" {
+		if len(w.notes) == 0 {
+			return w
+		}
+		if n := w.active(); len(w.notes) == 1 && n.path == "" && !n.edited && !n.saving && !n.closing && n.code.Buffer.Len() == 0 {
+			return w
+		}
+	}
+	return w.blankWindow()
+}
+
+// openFolder validates the folder before choosing a window. Files dropped
+// with it go to the same window, or to the original one if the folder fails.
+func (x *explorer) openFolder(path, note string, files ...string) {
 	w := x.w
 	if w.sticky || w.closed {
 		return
@@ -571,20 +609,44 @@ func (x *explorer) openFolder(path, note string) {
 			}
 			if err != nil {
 				tellUser(w, "“"+folderName(root)+"” could not be opened.", root+"\n\n"+plainError(err))
+				if len(files) > 0 {
+					w.open(files)
+				}
 				return
 			}
 			if g.retryRead(root, before, func() {
 				w.later(func() {
 					if turn == x.opening { // no other was asked for since
-						x.openFolder(path, note)
+						x.openFolder(path, note, files...)
 					}
 				})
 			}) {
 				return
 			}
-			x.setRoot(root, items, info)
-			if note != "" && x.toast != nil {
-				x.toast(note)
+			dst := w.folderWindow(root, info)
+			tree := dst.explorer()
+			if dst != w && tree.root != "" {
+				if dst.win != nil && dst.win.IsMinimized() {
+					dst.win.Restore()
+				}
+				dst.show()
+			}
+			if tree.root != "" && tree.root != root && tree.rootMatches(info) {
+				// A different path to the same directory. Keep the original
+				// spelling so expanded rows and selections retain their keys.
+				if !tree.shown {
+					dst.toggleExplorer()
+				}
+				tree.refresh()
+				tree.wantFocus()
+			} else {
+				tree.setRoot(root, items, info)
+			}
+			if note != "" && tree.toast != nil {
+				tree.toast(note)
+			}
+			if len(files) > 0 {
+				dst.open(files)
 			}
 		}
 	})

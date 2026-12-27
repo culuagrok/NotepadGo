@@ -92,6 +92,7 @@ func TestOpenAndCloseFolder(t *testing.T) {
 	putFiles(t, dir, "notes/a.md", "other/b.md")
 	notes, other := filepath.Join(dir, "notes"), filepath.Join(dir, "other")
 	g := newGroup(nil)
+	g.openFoldersIn = folderCurrent
 	w, w2 := g.newWorkspace(), g.newWorkspace()
 	w.newTab()
 	w.active().setText("scratch")
@@ -128,7 +129,10 @@ func TestOpenAndCloseFolder(t *testing.T) {
 		t.Fatal("hiding closed the folder")
 	}
 	x.openFolder(other, "")
-	wantRows(t, x, "b.md")
+	if g.target() != w2 || x.root != notes {
+		t.Fatal("the folder already open did not come to the front")
+	}
+	wantRows(t, w2.explorer(), "b.md")
 	w.closeFolder()
 	if x.root != "" || x.shown || len(x.dirs) != 0 {
 		t.Fatalf("after closing: %q %v %v", x.root, x.shown, x.dirs)
@@ -138,6 +142,89 @@ func TestOpenAndCloseFolder(t *testing.T) {
 	}
 	if len(w.notes) != 1 || w.notes[0].text() != "scratch" || !w.notes[0].edited {
 		t.Fatalf("the tab changed: %q", names(w))
+	}
+}
+
+func TestAutomaticFolderWindows(t *testing.T) {
+	notes, at := planFolder(t)
+	for _, tc := range []struct {
+		name    string
+		prepare func(*workspace)
+		reuse   bool
+	}{
+		{"empty", func(*workspace) {}, true},
+		{"unsaved", func(w *workspace) { w.active().setText("draft") }, false},
+		{"file", func(w *workspace) { w.openNow([]string{at("Elsewhere/far.md")}) }, false},
+		{"several tabs", func(w *workspace) { w.newTab() }, false},
+		{"hidden folder", func(w *workspace) { w.explorer().openFolder(at("Elsewhere"), ""); w.toggleExplorer() }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGroup(nil)
+			w := g.newWorkspace()
+			w.newTab()
+			tc.prepare(w)
+			initial, tab, text := w.explorer().root, w.active(), w.active().text()
+			pickFolder(t, notes)
+			w.openFolderDialog()
+			dst := g.target()
+			if (dst == w) != tc.reuse || dst.explorer().root != notes || !dst.explorer().shown {
+				t.Fatalf("reuse %v, opened %q", dst == w, dst.explorer().root)
+			}
+			if !tc.reuse && (len(g.windows) != 2 || w.explorer().root != initial || w.active() != tab || tab.text() != text) {
+				t.Fatal("opening a folder disturbed the source window")
+			}
+			dst.toggleExplorer()
+			g.focus(w)
+			count := len(g.windows)
+			w.openDropped([]string{notes})
+			if g.target() != dst || len(g.windows) != count || !dst.explorer().shown {
+				t.Fatal("a repeated drop did not reveal the existing folder")
+			}
+		})
+	}
+}
+
+func TestFolderWindowPreference(t *testing.T) {
+	w, p := prefFixture(t)
+	g := w.group()
+	notes, at := planFolder(t)
+	if g.openFoldersIn != folderAutomatic {
+		t.Fatal(g.openFoldersIn)
+	}
+	set := func(mode string) {
+		t.Helper()
+		if err := p.save(0, jsonBytes(values{"version": 1, "files.openFoldersIn": mode})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(folderNew)
+	w.remove(w.active())
+	errs := told(t)
+	w.explorer().openFolder(at("missing"), "")
+	if len(g.windows) != 1 || len(*errs) != 1 {
+		t.Fatal("failed selection left a new window")
+	}
+	w.openDropped([]string{at("Notes/Projects/app.md"), notes, at("Notes/Archive/ideas.md")})
+	dst := g.target()
+	if dst == w || len(g.windows) != 2 || dst.explorer().root != notes || !slices.Equal(names(dst), []string{"app.md", "ideas.md"}) || w.active().path != "" {
+		t.Fatalf("mixed drop: %q and %q", names(w), names(dst))
+	}
+	w.openDropped([]string{notes})
+	if len(g.windows) != 2 || g.target() != dst {
+		t.Fatal("duplicated an open folder")
+	}
+	set(folderCurrent)
+	p2 := newPreferences(newGroup(nil), p.dir)
+	p2.initialize()
+	if p2.g.openFoldersIn != folderCurrent {
+		t.Fatal("lost preference on restart")
+	}
+	dst.openDropped([]string{at("Elsewhere")})
+	if len(g.windows) != 2 || dst.explorer().root != at("Elsewhere") || len(dst.notes) != 2 {
+		t.Fatal("current window lost its tabs")
+	}
+	if err := p.save(0, []byte(`{"version":1,"files.openFoldersIn":"invalid"}`)); err == nil || g.openFoldersIn != folderCurrent {
+		t.Fatal("accepted invalid mode")
 	}
 }
 
@@ -172,6 +259,7 @@ func TestDropFolders(t *testing.T) {
 	putFiles(t, dir, "one/in.md", "two/", "a.txt", "b.txt")
 	at := func(n string) string { return filepath.Join(dir, n) }
 	w := newGroup(nil).newWorkspace()
+	w.group().openFoldersIn = folderCurrent
 	w.newTab()
 	tt := ui.NewTester(w.view, 900, 500)
 	defer tt.Close()
@@ -209,6 +297,7 @@ func TestDropFolders(t *testing.T) {
 
 func TestFolderCommands(t *testing.T) {
 	w, p := prefFixture(t)
+	w.group().openFoldersIn = folderCurrent
 	x := w.explorer()
 	dir := t.TempDir()
 	putFiles(t, dir, "a.md")
@@ -526,6 +615,7 @@ func TestExplorerPane(t *testing.T) {
 	notes := filepath.Join(dir, "Notes")
 	at := func(n string) string { return filepath.Join(notes, filepath.FromSlash(n)) }
 	g := newGroup(nil)
+	g.openFoldersIn = folderCurrent
 	w, w2 := g.newWorkspace(), g.newWorkspace()
 	readme := testNote(t, at("README.md"), "# Title\n\n"+strings.Repeat("line\n", 200))
 	w.add(readme, false)
@@ -713,6 +803,7 @@ func TestFolderStaysWithWindow(t *testing.T) {
 	dir := t.TempDir()
 	putFiles(t, dir, "one/a.md", "two/b.md")
 	g := newGroup(nil)
+	g.openFoldersIn = folderCurrent
 	w1, w2 := g.newWorkspace(), g.newWorkspace()
 	a := testNote(t, filepath.Join(dir, "one", "a.md"), "a")
 	w1.add(a, false)

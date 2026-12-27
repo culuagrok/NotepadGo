@@ -96,6 +96,7 @@ func opsFixture(t *testing.T, names ...string) (w *workspace, x *explorer, at fu
 	dir := t.TempDir()
 	putFiles(t, dir, names...)
 	g := newGroup(nil)
+	g.openFoldersIn = folderCurrent
 	w = g.newWorkspace()
 	w.newTab()
 	x = w.explorer()
@@ -360,7 +361,9 @@ func TestOperationsReachOtherWindows(t *testing.T) {
 	w, x, at, _ := opsFixture(t, "sub/a.md")
 	o := w.group().newWorkspace()
 	o.newTab()
-	o.explorer().openFolder(x.root, "")
+	// Older sessions can have the same folder in two windows.
+	o.explorer().restore(sessionWindow{Folder: x.root, Explorer: true})
+	o.explorer().sync()
 	o.explorer().setOpen(at("sub"), true)
 	x.askName(renameEntry, at("sub"))
 	// Its folder is above: that is no use of “sub”.

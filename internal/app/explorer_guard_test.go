@@ -145,7 +145,8 @@ func TestClaims(t *testing.T) {
 	o.remove(o.notes[0])
 	ox := o.explorer()
 	ox.trash = x.trash
-	ox.openFolder(x.root, "")
+	ox.restore(sessionWindow{Folder: x.root, Explorer: true})
+	ox.sync()
 	bin := filepath.Join(t.TempDir(), "dir")
 	x.trash = func(path string) error {
 		for _, a := range []struct {
@@ -261,6 +262,7 @@ func TestOpenReadDuringAliasRename(t *testing.T) {
 	if !makeLink(t, x.root, alias) {
 		t.Skip("no links here")
 	}
+	x.w.closeFolder()
 	x.openFolder(alias, "")
 	g := w.group()
 	deliver := w.readForOpen(g, at("a.md"), w.openRead)

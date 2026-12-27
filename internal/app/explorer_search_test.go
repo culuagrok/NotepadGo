@@ -27,6 +27,7 @@ func planFolder(t *testing.T) (notes string, at func(string) string) {
 func TestSearchRoot(t *testing.T) {
 	notes, at := planFolder(t)
 	g := newGroup(nil)
+	g.openFoldersIn = folderCurrent
 	w, w2 := g.newWorkspace(), g.newWorkspace()
 	app := testNote(t, at("Notes/Projects/app.md"), "app")
 	w.add(app, false)
@@ -62,6 +63,7 @@ func TestSearchRoot(t *testing.T) {
 func TestQuickOpenInFolder(t *testing.T) {
 	notes, at := planFolder(t)
 	w := newGroup(nil).newWorkspace()
+	w.group().openFoldersIn = folderCurrent
 	w.add(testNote(t, at("Elsewhere/far.md"), "far"), false)
 	w.newTab()
 	tt := ui.NewTester(w.view, 900, 600)
@@ -120,6 +122,7 @@ func TestSearchNotesInFolder(t *testing.T) {
 		}
 	}
 	g := newGroup(nil)
+	g.openFoldersIn = folderCurrent
 	w, w2 := g.newWorkspace(), g.newWorkspace()
 	w.add(testNote(t, at("Elsewhere/far.md"), "nothing"), false)
 	w.newTab()
@@ -246,6 +249,7 @@ func TestSessionFolders(t *testing.T) {
 	notes, at := planFolder(t)
 	sdir := filepath.Join(t.TempDir(), "Session")
 	g := newGroup(newSession(sdir))
+	g.openFoldersIn = folderCurrent
 	w1, w2, w3, w4 := g.newWorkspace(), g.newWorkspace(), g.newWorkspace(), g.newWorkspace()
 	w1.add(testNote(t, at("Notes/Projects/app.md"), "app"), false)
 	w1.explorer().openFolder(notes, "")
@@ -332,7 +336,9 @@ func TestSessionFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitText(t, tt, "again.md")
+	r.openFoldersIn = folderCurrent
 	pickFolder(t, notes)
+	r.windows[0].closeFolder() // make Notes available for this window
 	w.openFolderDialog()
 	waitText(t, tt, "Archive")
 	tt.Resize(300, 600) // too narrow for Explorer

@@ -12,8 +12,8 @@ Each normal window can have one folder. A new window starts with Explorer hidden
 
 | Action | Result |
 | --- | --- |
-| **File > Open Folder…** | Choose one directory. Show it in the current window, keeping all tabs and edits. Cancel or a failed selection leaves the previous folder intact. |
-| Drop a folder | Open it the same way. For mixed drops, open regular files as usual and use the first folder in drop order. If more folders were dropped, say which one opened. |
+| **File > Open Folder…** | Focus the window that already has the folder. Otherwise, **Automatic** reuses an empty window and opens a new one if the current window has files, drafts, multiple tabs or a folder. **Preferences > Files > Open folders in** also offers **New window** and **Current window**. Cancel or a failed selection leaves the previous folder intact. |
+| Drop a folder | Apply the same rules. Open regular files alongside the first folder in drop order. If more folders were dropped, say which one opened. |
 | **View > Explorer** or **Ctrl+B** | Toggle the sidebar. With no folder, show the folder picker. Cancel keeps the sidebar hidden. |
 | **File > Close Folder** | Clear the folder, cancel pending reads and hide Explorer. Disable this command when no folder is open. |
 | Switch to sticky mode | Hide Explorer and suspend folder commands and the explicit search root. Keep the window's folder for the return to normal mode. Keep existing sticky file drops. |

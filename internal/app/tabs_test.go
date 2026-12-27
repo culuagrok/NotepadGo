@@ -286,8 +286,7 @@ func TestDropFiles(t *testing.T) {
 	if !tt.DropFiles(ui.Point{X: 450, Y: 250}, a, dir, b) {
 		t.Fatal("the window did not take the dropped files")
 	}
-	tt.Frame()
-	tt.Frame()
+	waitFor(t, tt, "the mixed drop", func() bool { return len(w.notes) == 2 && tt.HasText("a.txt") })
 	if len(w.notes) != 2 || w.notes[0].path != a || w.notes[1].path != b || w.active() != w.notes[1] {
 		t.Fatalf("after the drop: %d tabs, %q", len(w.notes), tt.Texts())
 	}

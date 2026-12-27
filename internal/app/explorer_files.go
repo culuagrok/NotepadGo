@@ -817,14 +817,16 @@ var tellUser = func(w *workspace, message, detail string) {
 // openDropped opens the files dropped on the window in tabs, and the first
 // folder in Explorer. A sticky note leaves folders.
 func (w *workspace) openDropped(paths []string) {
+	files := fileArgs(paths, "")
 	if dirs := droppedFolders(paths); len(dirs) > 0 && !w.sticky {
 		note := ""
 		if len(dirs) > 1 {
 			note = fmt.Sprintf("Opened “%s”. A window shows one folder at a time.", folderName(dirs[0]))
 		}
-		w.explorer().openFolder(dirs[0], note)
+		w.explorer().openFolder(dirs[0], note, files...)
+		return
 	}
-	if files := fileArgs(paths, ""); len(files) > 0 {
+	if len(files) > 0 {
 		w.open(files)
 	}
 }

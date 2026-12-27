@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Browse a folder beside your tabs with Open Folder (File menu, or drop a folder on the window). Explorer shows its files and subfolders; click one to open it, or press Ctrl+B to hide or show the pane. Each window has its own folder and brings it back at the next launch. Create, rename and move files to the Recycle Bin or Trash from the right-click menu: nothing is ever replaced or permanently deleted, and items open in a tab are left alone.
+- Open Folder reuses an empty window or brings an already open folder to the front. Otherwise it opens a new window. Choose another default in Preferences under Files.
 - Quick Open (Ctrl+P) and Search All Notes (Ctrl+Shift+F) look in the open folder, whichever tab is shown. With no folder open they look in the current file's folder, as before.
 - Windows and sticky notes go back to their monitor when it returns. NotepadGo now remembers where each window was for every monitor setup: switch from two monitors to one and back, and each window returns to its place and size, maximized ones too, whether NotepadGo stayed open or was started again in between.
 

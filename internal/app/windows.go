@@ -54,6 +54,7 @@ type group struct {
 
 	wrap           *bool  // View > Word Wrap for every tab; nil: Markdown only
 	newMode        string // File > New Note Mode: modePlain, modeMarkdown or modePaper
+	openFoldersIn  string // Files > Open folders in
 	outline        *bool  // View > Outline for every window; nil: on
 	lineStripes    bool   // View > Alternate Line Colors for every tab
 	oddLineColor   string // fill of lines 1, 3, 5…: "", "auto" or a hex color
@@ -86,7 +87,7 @@ var notepad *group
 
 func newGroup(s *session) *group {
 	defaults := editorAppearance{Paper: defaultPaper()}
-	return &group{session: s, normal: defaults, sticky: defaults, evenLineColor: "auto", pictures: make(map[string]*backgroundPicture), ver: ui.NewSignal[uint64](0), outlineWidth: ui.NewSignal[float32](outlineWidth)}
+	return &group{session: s, normal: defaults, sticky: defaults, openFoldersIn: folderAutomatic, evenLineColor: "auto", pictures: make(map[string]*backgroundPicture), ver: ui.NewSignal[uint64](0), outlineWidth: ui.NewSignal[float32](outlineWidth)}
 }
 
 // newWorkspace adds a workspace to g, without its window yet.
@@ -344,6 +345,10 @@ func (w *workspace) moveToNewWindow(n *note) {
 
 // newWindow opens a window with an untitled document, beside w's.
 func (w *workspace) newWindow() {
+	w.blankWindow()
+}
+
+func (w *workspace) blankWindow() *workspace {
 	g := w.group()
 	width, height := 0, 0
 	if w.win != nil {
@@ -355,6 +360,7 @@ func (w *workspace) newWindow() {
 	if g.show != nil {
 		g.show(nw, w.cascade(), width, height)
 	}
+	return nw
 }
 
 // cascade is where a window opened from w's goes: a little below and to

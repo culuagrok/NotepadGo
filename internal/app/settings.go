@@ -133,6 +133,8 @@ func (g *group) definitions() []setting {
 	s.fractional = true
 	s.read = func() any { return float64(g.outlineWidth.Peek()) }
 	s.apply = func(v any) { g.outlineWidth.Set(float32(v.(float64))) }
+	category = "Files"
+	str("files.openFoldersIn", "Open folders in", "Automatic reuses an empty window and opens a new one if you have a folder, files or unsaved notes. An already open folder always comes to the front.", &g.openFoldersIn, folderAutomatic, folderAutomatic, folderNew, folderCurrent)
 	category = "Editor"
 	number("editor.tabSize", "Tab size", "Use 0 for the language default. Explicit sizes also apply to tab conversion.", 0, 0, 32)
 	add("editor.indent", "Indentation", "Choose how to indent new lines.", "auto", "auto", "spaces", "tabs", "detect")
