@@ -12,7 +12,7 @@ import (
 // past the window's edge, it opens in a window of its own there, or joins
 // the window of NotepadGo it was let go over. Dropped on another tab of
 // its window, it takes that tab's place. The windows share the session
-// and word wrap. Normal windows and sticky notes have separate appearances.
+// and word wrap. A window can hold several workspaces (frame.go). Normal windows and sticky notes have separate appearances.
 
 type editorAppearance struct {
 	FontSize   float32    `json:"fontSize,omitempty"` // zero means default zoom
@@ -36,15 +36,15 @@ func (w *workspace) trackedAppearance() *editorAppearance {
 	return w.appearance()
 }
 
-// group is the app's windows and what they share. Main thread only.
+// group is the app's workspaces and what they share. Main thread only.
 type group struct {
 	reminderTray    *mygo.Tray
 	reminders       *reminderRunner
 	reminderHistory reminderHistory
 	prefs           *preferences
-	windows         []*workspace
-	focused         *workspace // the window last focused, where menu commands go
-	clock           uint64     // counts the focusing of windows (focus)
+	windows         []*workspace // every workspace, those a window doesn't show too
+	focused         *workspace   // the one shown in the window last focused, where menu commands go
+	clock           uint64       // counts the focusing of windows (focus)
 
 	session  *session // nil: nothing is kept
 	queued   bool     // a session snapshot is due
@@ -90,9 +90,9 @@ func newGroup(s *session) *group {
 	return &group{session: s, normal: defaults, sticky: defaults, openFoldersIn: folderAutomatic, evenLineColor: "auto", pictures: make(map[string]*backgroundPicture), ver: ui.NewSignal[uint64](0), outlineWidth: ui.NewSignal[float32](outlineWidth)}
 }
 
-// newWorkspace adds a workspace to g, without its window yet.
+// newWorkspace adds a workspace to g, in a window of its own, not made yet.
 func (g *group) newWorkspace() *workspace {
-	w := &workspace{g: g, ver: ui.NewSignal[uint64](0), editorFocus: ui.NewSignal[uint64](0)}
+	w := &workspace{frame: newFrame(), g: g, ver: ui.NewSignal[uint64](0), editorFocus: ui.NewSignal[uint64](0)}
 	g.windows = append(g.windows, w)
 	if g.focused == nil {
 		g.focused = w
@@ -110,8 +110,10 @@ func (w *workspace) group() *group {
 	return w.g
 }
 
-// focus records that w is the window last focused.
+// focus records that w is the workspace last focused, which its window
+// shows.
 func (g *group) focus(w *workspace) {
+	w.bring()
 	g.focused = w
 	g.clock++
 	w.focusedAt = g.clock
@@ -128,12 +130,13 @@ func (g *group) target() *workspace {
 	return nil
 }
 
-// desk returns the window with tabs last focused, which files the system
-// opens open in, or nil when every window is a sticky note.
+// desk returns the workspace shown in the window with tabs last focused,
+// which files the system opens open in, or nil when every window is a
+// sticky note.
 func (g *group) desk() *workspace {
 	var d *workspace
-	for _, w := range g.windows {
-		if !w.sticky && !w.closed && (d == nil || w.focusedAt > d.focusedAt) {
+	for _, f := range g.frames() {
+		if w := g.front(f); !w.sticky && !w.closed && (d == nil || w.focusedAt > d.focusedAt) {
 			d = w
 		}
 	}
@@ -166,14 +169,14 @@ func (g *group) openFiles(paths []string) *workspace {
 	return t
 }
 
-// workspaceOf returns the workspace of win, which a menu item acts on, or
-// else the window last focused.
+// workspaceOf returns the workspace win shows, which a menu item acts on,
+// or else the one last focused.
 func workspaceOf(win *mygo.Window) *workspace {
 	if notepad == nil {
 		return nil
 	}
 	for _, w := range notepad.windows {
-		if win != nil && w.win == win {
+		if win != nil && w.win == win && w.fronts() {
 			return w
 		}
 	}
@@ -217,7 +220,7 @@ func (w *workspace) moveTab(n *note, i int) {
 }
 
 // detach takes the tab of n out of w, asking nothing, as it goes to
-// another window. A window left without tabs closes, unless it has a
+// another window. A workspace left without tabs closes, unless it has a
 // folder open: it keeps that, with an untitled document.
 func (w *workspace) detach(n *note) {
 	i := w.indexOf(n)
@@ -240,20 +243,34 @@ func (w *workspace) detach(n *note) {
 	w.redraw()
 }
 
-// dispose takes w out of its group and closes its window.
+// dispose takes w out of its group. Its window shows the workspace beside
+// it, or closes when it holds no other.
 func (w *workspace) dispose() {
-	g := w.group()
+	g, next := w.group(), w.beside()
+	fronted, focused := w.fronts(), g.focused == w
 	g.windows = slices.DeleteFunc(g.windows, func(o *workspace) bool { return o == w })
-	if g.focused == w {
-		g.focused = nil
-	}
 	w.closed = true
 	if w.folder != nil {
 		w.folder.stop()
 	}
-	if w.win != nil {
-		w.win.Close()
+	if focused {
+		g.focused = nil
 	}
+	if next == nil {
+		if w.win != nil {
+			w.win.Close()
+		}
+		g.touch()
+		return
+	}
+	if fronted {
+		w.showing = next
+	}
+	if focused {
+		g.focus(g.front(w.frame))
+	}
+	w.moves.Update(inc)
+	next.invalidate()
 	g.touch()
 }
 
@@ -265,11 +282,7 @@ func (w *workspace) moveTo(n *note, dst *workspace) {
 	}
 	w.detach(n)
 	dst.add(n, true)
-	dst.group().focus(dst)
-	if dst.win != nil {
-		dst.win.Show()
-		dst.win.Focus()
-	}
+	dst.show()
 }
 
 // tearPointer is where the pointer is, about, in a window a tab was torn
@@ -279,12 +292,20 @@ var tearPointer = mygo.Point{X: 80, Y: 16}
 // dragMissed follows a tab let go over nothing that takes it, at at in
 // the window's coordinates: past the window's edge, it tears out.
 func (w *workspace) dragMissed(n *note, at ui.Point) {
+	if pt, out := w.outside(at); out {
+		w.tearOut(n, pt)
+	}
+}
+
+// outside returns at, in the coordinates of the window of w, in those of the
+// screen, and whether it is past the window's edge.
+func (w *workspace) outside(at ui.Point) (mygo.Point, bool) {
 	var size ui.Rect
 	if w.root.Valid() {
 		size = w.root.Bounds()
 	}
 	if at.X >= 0 && at.Y >= 0 && at.X <= size.W && at.Y <= size.H {
-		return // within the window
+		return mygo.Point{}, false
 	}
 	pt := mygo.Point{X: int(at.X), Y: int(at.Y)}
 	if w.win != nil {
@@ -292,7 +313,7 @@ func (w *workspace) dragMissed(n *note, at ui.Point) {
 		pt.X += cb.X
 		pt.Y += cb.Y
 	}
-	w.tearOut(n, pt)
+	return pt, true
 }
 
 // tearOut moves the tab of n to the window at pt, in screen
@@ -304,7 +325,7 @@ func (w *workspace) tearOut(n *note, pt mygo.Point) {
 		w.moveTo(n, dst)
 		return
 	}
-	if len(w.notes) == 1 {
+	if len(w.notes) == 1 && !w.shared() {
 		if w.win != nil {
 			w.win.SetPosition(pt.X-tearPointer.X, pt.Y-tearPointer.Y)
 		}
@@ -373,41 +394,44 @@ func (w *workspace) cascade() *mygo.Point {
 	return &mygo.Point{X: x + 32, Y: y + 32}
 }
 
-// windowAt returns the window of g, other than except, at pt in screen
-// coordinates.
-func (g *group) windowAt(pt mygo.Point, except *workspace) *workspace {
+// windowAt returns the workspace shown in the window at pt, in screen
+// coordinates, other than the window of except: the one used last, where
+// several are over one another.
+func (g *group) windowAt(pt mygo.Point, except *workspace) (at *workspace) {
 	for _, o := range g.windows {
 		// A sticky note shows one document and takes no tab.
-		if o == except || o.sticky || o.win == nil || !o.win.IsVisible() || o.win.IsMinimized() {
+		if o.frame == except.frame || !o.fronts() || o.sticky || o.win == nil || !o.win.IsVisible() || o.win.IsMinimized() {
 			continue
 		}
 		b := o.win.Bounds()
-		if pt.X >= b.X && pt.X < b.X+b.Width && pt.Y >= b.Y && pt.Y < b.Y+b.Height {
-			return o
+		if pt.X >= b.X && pt.X < b.X+b.Width && pt.Y >= b.Y && pt.Y < b.Y+b.Height && (at == nil || o.focusedAt > at.focusedAt) {
+			at = o
 		}
 	}
-	return nil
+	return at
 }
 
-// closing decides whether the window may close. Quitting, or closing the
+// closing decides whether the window, which shows w, may close. Quitting, or closing the
 // last window, which quits, keeps the tabs for the next launch; so does
 // closing the last window with tabs while sticky notes are open, which
 // quits as File > Exit does, the notes kept too. Closing one of several
-// windows with tabs, or a sticky note, closes its tabs, asking first to
-// save what they hold unsaved, as closing them one by one does.
+// windows with tabs, or a sticky note, closes its tabs, those of all its
+// workspaces, asking first to save what they hold unsaved, as closing them
+// one by one does.
 func (w *workspace) closing(e *mygo.CloseEvent) {
 	g := w.group()
+	windows := len(g.frames())
 	switch {
 	case w.closed || g.quitting:
-	case len(g.windows) == 1 && g.prefs != nil && g.prefs.window != nil && g.quit != nil:
+	case windows == 1 && g.prefs != nil && g.prefs.window != nil && g.quit != nil:
 		e.PreventDefault()
 		g.quit()
-	case len(g.windows) > 1 && !w.sticky && !g.otherDesk(w):
+	case windows > 1 && !w.sticky && !g.otherDesk(w):
 		e.PreventDefault()
 		if g.quit != nil {
 			g.quit()
 		}
-	case len(g.windows) > 1:
+	case windows > 1:
 		e.PreventDefault()
 		w.closeWindow()
 	default:
@@ -415,18 +439,49 @@ func (w *workspace) closing(e *mygo.CloseEvent) {
 	}
 }
 
-// otherDesk reports whether a window with tabs other than w is open.
+// otherDesk reports whether a window with tabs other than w's is open.
 func (g *group) otherDesk(w *workspace) bool {
-	return slices.ContainsFunc(g.windows, func(o *workspace) bool { return o != w && !o.sticky && !o.closed })
+	return slices.ContainsFunc(g.windows, func(o *workspace) bool { return o.frame != w.frame && !o.sticky && !o.closed })
 }
 
-// closeWindow closes the tabs of w, one after the other, then its window,
-// unless one is canceled.
+// closeWindow closes the workspaces of the window of w, one after the
+// other, and so the window, unless one is canceled. Those with unsaved
+// changes go first: canceling then leaves the others as they were.
 func (w *workspace) closeWindow() {
+	list := w.group().spaces(w.frame)
+	unsaved := func(o *workspace) int {
+		if slices.ContainsFunc(o.notes, func(n *note) bool { return n.edited }) {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(list, func(a, b *workspace) int { return unsaved(a) - unsaved(b) })
+	var next func(rest []*workspace)
+	next = func(rest []*workspace) {
+		if len(rest) > 0 {
+			rest[0].closeAll(func() { next(rest[1:]) })
+		}
+	}
+	next(list)
+}
+
+// closeAll closes the tabs of w, one after the other, then w, and calls
+// done, when not nil, unless one is canceled.
+func (w *workspace) closeAll(done func()) {
 	var next func(rest []*note)
 	next = func(rest []*note) {
 		if len(rest) == 0 {
+			// A tab dropped here while a question showed closes as well.
+			if slices.ContainsFunc(w.notes, func(n *note) bool {
+				return n.path != "" || n.edited || n.code.Buffer.Len() > 0
+			}) {
+				next(slices.Clone(w.notes))
+				return
+			}
 			w.dispose()
+			if done != nil {
+				done()
+			}
 			return
 		}
 		w.closeTab(rest[0], func(closed bool) {

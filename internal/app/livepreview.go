@@ -399,7 +399,7 @@ func (n *note) parsedMarkdown() (*parser.Document, string, lineIndex) {
 // livePreview follows the text and the carets of n's editor with its
 // live preview, or takes it away as it is turned off.
 func (n *note) livePreview() {
-	n.post = ui.Current().Post
+	n.post = n.ws.posting(ui.Current().Post)
 	hover := newSubscriptionHover(n.code)
 	cfg := ui.NewMemo(func() liveConfig {
 		n.ver.Get()

@@ -136,7 +136,7 @@ func (g *group) hideToTrayForRemindersWith(ops reminderBackgroundOps) bool {
 
 	var open []*workspace
 	for _, w := range slices.Clone(g.windows) {
-		if ops.hasWindow(w) {
+		if w.fronts() && ops.hasWindow(w) { // once per window
 			open = append(open, w)
 		}
 	}
@@ -180,7 +180,7 @@ func (g *group) restoreReminderWindowsWith(ops reminderBackgroundOps) {
 	}
 	ops.destroyTray()
 	for _, w := range slices.Clone(g.windows) {
-		if ops.hasWindow(w) {
+		if w.fronts() && ops.hasWindow(w) {
 			ops.showWindow(w)
 		}
 	}

@@ -77,9 +77,8 @@ func (w *workspace) filePalette() *command.State {
 			for _, n := range other.notes {
 				if id == "tab:"+n.id {
 					other.choose(n)
-					if other != w && other.win != nil {
-						other.win.Show()
-						other.win.Focus()
+					if other != w {
+						other.show()
 					}
 					return
 				}
@@ -95,7 +94,7 @@ func (w *workspace) openTabs() []command.Item {
 		for _, n := range other.notes {
 			detail := "Open tab"
 			if other != w {
-				detail = "Other window"
+				detail = other.whereabouts(w)
 			} else if n == w.active() {
 				detail = "Current tab"
 			}

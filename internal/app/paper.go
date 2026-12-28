@@ -146,7 +146,7 @@ func (p paperStyle) left() float32 {
 // stay attached even when the paper or the settings panel changes.
 func (n *note) paperSheet(content func()) {
 	w := n.ws
-	post := ui.Current().Post
+	post := w.posting(ui.Current().Post)
 	sheet := ui.Column().Key("sheet").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Overflow(s.Clip),
 		s.Dynamic(func() s.Attr {
 			n.ver.Get()

@@ -71,11 +71,15 @@ type windowLook struct {
 	prefs     ui.Preferences
 }
 
-// followLook has the window of w show the look chosen, or its color while
-// it is a sticky note of one.
-func (w *workspace) followLook() {
+// followLook has the window show the look chosen, or, while the workspace
+// it shows is a sticky note, the color of that.
+func followLook(front func() *workspace) {
 	c := ui.Current()
 	ui.Watch(func() windowLook {
+		w := front()
+		if w == nil {
+			return windowLook{lookID.Get(), "", c.Preferences()}
+		}
 		w.ver.Get()
 		return windowLook{lookID.Get(), w.noteColorOf(), c.Preferences()}
 	}, func(l, _ windowLook) {

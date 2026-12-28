@@ -128,12 +128,12 @@ func saveDecoded(win *mygo.Window, c conversion, input string) {
 	data, err := c.decode(input)
 	if err == nil {
 		var path string
-		path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: win, DefaultPath: "decoded.bin", Filters: []mygo.FileFilter{allFilter}})
+		path, err = savePicker(mygo.SaveDialogOptions{Parent: win, DefaultPath: "decoded.bin", Filters: []mygo.FileFilter{allFilter}})
 		if err == nil && path != "" {
 			err = os.WriteFile(path, data, 0666)
 		}
 	}
 	if err != nil && win != nil {
-		mygo.Dialog.Message(mygo.MessageOptions{Parent: win, Type: mygo.MessageError, Message: c.name, Detail: err.Error()})
+		messageDialog(mygo.MessageOptions{Parent: win, Type: mygo.MessageError, Message: c.name, Detail: err.Error()})
 	}
 }

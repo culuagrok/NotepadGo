@@ -161,7 +161,8 @@ func (g *group) displaysSettled() {
 		return
 	}
 	g.displays = displaysKey(displays)
-	for i, w := range g.windows {
+	for i, f := range g.frames() {
+		w := g.front(f)
 		if w.win == nil {
 			continue
 		}

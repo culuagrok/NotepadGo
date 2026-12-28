@@ -68,6 +68,7 @@ func syncMenus(n *note) {
 	check("sticky", n.ws.sticky)
 	check("on-top", n.ws.pinned)
 	n.ws.checkFolderMenus()
+	n.ws.checkSpaceMenus()
 }
 
 // enable enables or disables the menu item id, only when it is not so
@@ -182,6 +183,12 @@ func start() {
 	g.followDisplays()
 	w := g.newWorkspace()
 	w.restore()
+	if next := w.beside(); next != nil && len(w.notes) == 0 {
+		// The files it had are gone, and its window has other workspaces.
+		w.dispose()
+		w = next
+	}
+	w = g.front(w.frame)
 	g.loadPreferences()
 	wd, _ := os.Getwd()
 	pending.Lock()
@@ -194,6 +201,7 @@ func start() {
 			t = g.newWorkspace() // made with the others below
 		}
 	}
+	g.focus(t)
 	t.openNow(paths)
 	if len(t.notes) == 0 {
 		t.newTab()
@@ -201,8 +209,10 @@ func start() {
 	if t != w && len(w.notes) == 0 {
 		g.windows = slices.DeleteFunc(g.windows, func(o *workspace) bool { return o == w })
 	}
-	for _, o := range slices.Clone(g.windows) {
-		showWindow(o, nil, 0, 0)
+	// A file open already may have brought the workspace that has it.
+	t = g.target()
+	for _, f := range g.frames() {
+		showWindow(g.front(f), nil, 0, 0)
 	}
 	g.focus(t)
 	g.startReminders()
@@ -220,8 +230,7 @@ func start() {
 		if t == nil || t.win == nil {
 			return
 		}
-		t.win.Show()
-		t.win.Focus()
+		t.show()
 	})
 	// Quitting keeps the tabs of every window for the next launch, as
 	// Notepad++ does.
@@ -229,13 +238,14 @@ func start() {
 	syncMenus(w.active())
 }
 
-// showWindow makes the window of w: at pos and width by height when
+// showWindow makes the window of w and the workspaces it shares it with: at pos and width by height when
 // given, else where it was on the displays there are now, or last; the
 // first window with tabs, and a new one, where the system keeps it.
 func showWindow(w *workspace, pos *mygo.Point, width, height int) {
 	opts := mygo.WindowOptions{Title: titleName(), Width: deskWidth, Height: deskHeight, Content: ui.View(w.view)}
 	g := w.group()
-	index := slices.Index(g.windows, w)
+	f := w.frame
+	index := slices.Index(g.frames(), f)
 	p, known := w.placeOn(g.displays)
 	if len(w.places) > 0 {
 		p.Bounds = reachable(p.Bounds, w.sticky, index, mygo.Screen.Displays())
@@ -275,10 +285,19 @@ func showWindow(w *workspace, pos *mygo.Point, width, height int) {
 		w.putBack(p)
 		win.Show()
 	}
+	// shown is the workspace the window shows now, nil once it closes. A
+	// window that becomes a sticky note, or a window again, is made anew
+	// (setSticky): the old one, closing, has nothing to do.
+	shown := func() *workspace {
+		if f.win != win {
+			return nil
+		}
+		return g.front(f)
+	}
 	// Kept as it changes, for when the window is minimized, or its display
 	// goes away.
 	keep := func() {
-		if w.win == win {
+		if w := shown(); w != nil {
 			w.keepPlace()
 		}
 	}
@@ -286,27 +305,30 @@ func showWindow(w *workspace, pos *mygo.Point, width, height int) {
 	win.OnMove(keep)
 	win.OnResize(keep)
 	restored := func() {
-		if w.win == win {
+		if w := shown(); w != nil {
 			w.restored()
 		}
 	}
 	win.OnRestore(restored)
 	win.OnLeaveFullScreen(restored)
-	// A window that becomes a sticky note, or a window again, is made
-	// anew (setSticky): the old one, closing, has nothing to do.
-	win.OnBlur(func() { w.chordState = pendingKeys{} })
+	win.OnBlur(func() {
+		if w := shown(); w != nil {
+			w.chordState = pendingKeys{}
+		}
+	})
 	win.OnFocus(func() {
-		if w.win != win {
+		w := shown()
+		if w == nil {
 			return
 		}
-		w.group().focus(w)
+		g.focus(w)
 		w.checkDisk()
 		syncMenus(w.active())
 	})
 	// Closing the last window, as quitting does, keeps the tabs for the
 	// next launch; closing one of several closes its tabs.
 	win.OnClose(func(e *mygo.CloseEvent) {
-		if w.win == win {
+		if w := shown(); w != nil {
 			w.closing(e)
 		}
 	})
@@ -372,6 +394,7 @@ func appMenuItems(current string) []*mygo.MenuItem {
 		{Label: "File", Submenu: []*mygo.MenuItem{
 			command("New Tab", "CmdOrCtrl+N", (*workspace).newTab),
 			command("New Window", "CmdOrCtrl+Shift+N", (*workspace).newWindow),
+			command("New Workspace", "", (*workspace).newWorkspace),
 			{Label: "New Note Mode", Submenu: newModeItems()},
 			command("Open…", "CmdOrCtrl+O", (*workspace).openDialog),
 			{ID: "open-folder", Label: "Open Folder…", Click: onWorkspace((*workspace).openFolderDialog)},
@@ -393,6 +416,7 @@ func appMenuItems(current string) []*mygo.MenuItem {
 			mygo.Separator(),
 			command("Close Tab", "CmdOrCtrl+W", func(w *workspace) { w.closeTab(w.active(), nil) }),
 			command("Close All Tabs", "CmdOrCtrl+Shift+W", func(w *workspace) { w.closeTabs(slices.Clone(w.notes)) }),
+			{ID: "close-workspace", Label: "Close Workspace", Click: onWorkspace((*workspace).closeSpace)},
 			mygo.Separator(),
 			{Role: mygo.RoleQuit},
 		}},
@@ -469,6 +493,11 @@ func appMenuItems(current string) []*mygo.MenuItem {
 			mygo.Separator(),
 			command("Next Tab", "CmdOrCtrl+PageDown", func(w *workspace) { w.cycle(1) }),
 			command("Previous Tab", "CmdOrCtrl+PageUp", func(w *workspace) { w.cycle(-1) }),
+			{ID: "next-workspace", Label: "Next Workspace", Accelerator: "CmdOrCtrl+Alt+PageDown",
+				Click: onWorkspace(func(w *workspace) { w.cycleSpace(1) })},
+			{ID: "previous-workspace", Label: "Previous Workspace", Accelerator: "CmdOrCtrl+Alt+PageUp",
+				Click: onWorkspace(func(w *workspace) { w.cycleSpace(-1) })},
+			{ID: "merge-windows", Label: "Merge All Windows", Click: onWorkspace((*workspace).mergeWindows)},
 		}},
 	}
 	if runtime.GOOS == "darwin" {

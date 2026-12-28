@@ -91,7 +91,7 @@ func (c conversion) commandID() string {
 }
 
 var menuIDs = map[string]string{
-	"New Tab": "file.new", "New Window": "file.newWindow", "Open…": "file.open", "Save": "file.save",
+	"New Tab": "file.new", "New Window": "file.newWindow", "New Workspace": "file.newWorkspace", "Open…": "file.open", "Save": "file.save",
 	"Save As…": "file.saveAs", "Save All": "file.saveAll", "Revert": "file.revert", "Close Tab": "file.close", "Close All Tabs": "file.closeAll",
 	"Preferences…": "preferences.settings", "Keyboard Shortcuts…": "preferences.keys",
 	"Find…": "find.open", "Find Next": "find.next", "Find Previous": "find.previous", "Find All": "find.all", "Replace…": "find.replace", "Replace Next": "find.replaceNext", "Use Selection for Find": "find.selection", "Find in Selection": "find.inSelection", "Go to Line…": "find.goToLine", searchNotesLabel: "find.allNotes", reopenClosedLabel: "file.reopenClosed",
@@ -118,6 +118,14 @@ func menuCommandID(it *mygo.MenuItem, path string) string {
 		return "file.openFolder"
 	case "close-folder":
 		return "file.closeFolder"
+	case "close-workspace":
+		return "file.closeWorkspace"
+	case "next-workspace":
+		return "workspace.next"
+	case "previous-workspace":
+		return "workspace.previous"
+	case "merge-windows":
+		return "workspace.mergeWindows"
 	}
 	if it.ID != "" {
 		return "view." + it.ID

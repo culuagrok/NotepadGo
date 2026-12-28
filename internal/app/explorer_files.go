@@ -243,6 +243,8 @@ func (g *group) pathUses(w *workspace) []pathUse {
 		switch {
 		case o != w && o.sticky:
 			where = "a sticky note"
+		case o != w && o.frame == w.frame:
+			where = "workspace " + o.label()
 		case o != w:
 			where = "another window"
 		}
@@ -604,7 +606,7 @@ func trashName(goos string) string {
 // goroutine; tests replace it.
 var confirmTrash = func(w *workspace, r entryRef) bool {
 	bin := trashName(runtime.GOOS)
-	res, err := mygo.Dialog.Message(mygo.MessageOptions{
+	res, err := messageDialog(mygo.MessageOptions{
 		Parent: w.win, Type: mygo.MessageWarning, Buttons: []string{"Move to " + bin, "Cancel"}, CancelButton: 1, DestructiveButtons: []int{0},
 		Message: fmt.Sprintf("Move “%s” to the %s?", filepath.Base(r.path), bin),
 		Detail:  trashDetail(r),
@@ -811,7 +813,7 @@ var tellUser = func(w *workspace, message, detail string) {
 	if w.win == nil {
 		return
 	}
-	go mygo.Dialog.Message(mygo.MessageOptions{Parent: w.win, Type: mygo.MessageWarning, Message: message, Detail: detail})
+	go messageDialog(mygo.MessageOptions{Parent: w.win, Type: mygo.MessageWarning, Message: message, Detail: detail})
 }
 
 // openDropped opens the files dropped on the window in tabs, and the first
@@ -821,7 +823,7 @@ func (w *workspace) openDropped(paths []string) {
 	if dirs := droppedFolders(paths); len(dirs) > 0 && !w.sticky {
 		note := ""
 		if len(dirs) > 1 {
-			note = fmt.Sprintf("Opened “%s”. A window shows one folder at a time.", folderName(dirs[0]))
+			note = fmt.Sprintf("Opened “%s”. Open the others one at a time.", folderName(dirs[0]))
 		}
 		w.explorer().openFolder(dirs[0], note, files...)
 		return

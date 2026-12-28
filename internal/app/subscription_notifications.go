@@ -42,10 +42,7 @@ func (g *group) openReminder(id string) {
 	if n := g.reminderNote(key); n != nil {
 		w := n.ws
 		w.choose(n)
-		if w.win != nil {
-			w.win.Show()
-			w.win.Focus()
-		}
+		w.show()
 	}
 }
 

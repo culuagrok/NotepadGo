@@ -55,15 +55,10 @@ func (w *workspace) openPreferences(keys bool) {
 func (p *preferences) openJSON(i int) {
 	if w, n := p.g.find(p.path(i)); n != nil && w.win != nil {
 		w.choose(n)
-		w.win.Show()
-		w.win.Focus()
+		w.show()
 		return
 	}
-	w := p.g.openFiles([]string{p.path(i)})
-	if w.win != nil {
-		w.win.Show()
-		w.win.Focus()
-	}
+	p.g.openFiles([]string{p.path(i)}).show()
 }
 
 func (p *preferences) defaultsJSON(i int) []byte {

@@ -129,7 +129,7 @@ func (w *workspace) reopenTab(n *note) {
 	}
 }
 
-// show brings the window of w to the front.
+// show brings the window of w to the front, showing w.
 func (w *workspace) show() {
 	w.group().focus(w)
 	if w.win != nil {

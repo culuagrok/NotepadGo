@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -117,10 +118,14 @@ func (w *workspace) explorer() *explorer {
 
 // async runs work off the main thread, then what it returns on it.
 func (x *explorer) async(work func() (done func())) {
-	post := x.post
-	if post == nil {
-		work()()
-		return
+	// Not through the view, which may be gone by then: another workspace
+	// shows in the window, or this one went to another window.
+	post := x.w.later
+	if x.w.win == nil {
+		if post = x.post; post == nil {
+			work()()
+			return
+		}
 	}
 	go func() { post(work()) }()
 }
@@ -349,6 +354,9 @@ func (x *explorer) sync() {
 	if x.root == "" || !x.shown || x.w.sticky || x.w.closed {
 		return
 	}
+	if x.w.win != nil && x.mount == nil {
+		return // no window shows it: the view reads what is due once made
+	}
 	live := map[string]bool{}
 	var walk func(dir string)
 	walk = func(dir string) {
@@ -396,9 +404,14 @@ func (x *explorer) refresh() {
 	x.sync()
 }
 
-// stop gives up every read, to be made again when the folder next shows.
+// stop gives up every read, and opening the folder asked for.
 func (x *explorer) stop() {
 	x.supersede()
+	x.stopReads()
+}
+
+// stopReads gives up every read, to be made again when the folder next shows.
+func (x *explorer) stopReads() {
 	for _, d := range x.dirs {
 		d.stop()
 	}
@@ -514,7 +527,7 @@ func (x *explorer) settle(dir string, old []treeItem) {
 // askFolder asks which folder to open, "" for none. It runs on a goroutine;
 // tests replace it.
 var askFolder = func(w *workspace) (string, error) {
-	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: w.win, Title: "Open Folder", Directory: true, CreateDirectories: true})
+	paths, err := openPicker(mygo.OpenDialogOptions{Parent: w.win, Title: "Open Folder", Directory: true, CreateDirectories: true})
 	if err != nil || len(paths) == 0 {
 		return "", err
 	}
@@ -554,6 +567,42 @@ func (x *explorer) rootMatches(info fs.FileInfo) bool {
 	return d != nil && d.info != nil && info != nil && os.SameFile(d.info, info)
 }
 
+// unreadRoots are the explorers whose folder was not read yet, as of a
+// workspace not shown since the launch, by the paths of their folders.
+func (g *group) unreadRoots() (list []*explorer, paths []string) {
+	for _, o := range g.windows {
+		if x := o.folder; x != nil && x.root != "" {
+			if d := x.dirs[x.root]; d == nil || d.info == nil {
+				list, paths = append(list, x), append(paths, x.root)
+			}
+		}
+	}
+	return list, paths
+}
+
+// identifyRoots tells what the folders at paths are, nil for those that
+// don't answer in time. It runs off the main thread.
+func identifyRoots(paths []string) []fs.FileInfo {
+	infos := make([]fs.FileInfo, len(paths))
+	if len(paths) == 0 {
+		return infos
+	}
+	late := time.After(identifyWait)
+	for i, ch := range identify(paths) {
+		select {
+		case id := <-ch:
+			infos[i] = id.info
+		case <-late:
+			return infos
+		}
+	}
+	return infos
+}
+
+// folderWindow is the workspace the folder root, which is info, opens in:
+// the one that has it, or as Files > Open folders in says. Automatic takes w
+// while it holds nothing, else a new workspace of its window.
+//
 // Choose after the read succeeds. The user might have started typing or
 // another window might have opened this folder while the read was pending.
 func (w *workspace) folderWindow(root string, info fs.FileInfo) *workspace {
@@ -570,15 +619,13 @@ func (w *workspace) folderWindow(root string, info fs.FileInfo) *workspace {
 	if g.openFoldersIn == folderCurrent {
 		return w
 	}
-	if g.openFoldersIn != folderNew && w.explorer().root == "" {
-		if len(w.notes) == 0 {
-			return w
-		}
-		if n := w.active(); len(w.notes) == 1 && n.path == "" && !n.edited && !n.saving && !n.closing && n.code.Buffer.Len() == 0 {
-			return w
-		}
+	if g.openFoldersIn != folderNew && w.blank() {
+		return w
 	}
-	return w.blankWindow()
+	if g.openFoldersIn == folderNew {
+		return w.blankWindow()
+	}
+	return w.newSpace()
 }
 
 // openFolder validates the folder before choosing a window. Files dropped
@@ -593,6 +640,7 @@ func (x *explorer) openFolder(path, note string, files ...string) {
 	g := w.group()
 	ctx, cancel := context.WithCancel(context.Background())
 	x.giveUp = cancel
+	unread, roots := g.unreadRoots()
 	x.async(func() func() {
 		before := g.claims.version()
 		root, err := folderPath(path)
@@ -602,9 +650,17 @@ func (x *explorer) openFolder(path, note string, files ...string) {
 			info, _ = statEntry(root, true)
 			items, err = read(ctx, root, true)
 		}
+		var infos []fs.FileInfo
+		if err == nil {
+			infos = identifyRoots(roots)
+		}
 		return func() {
 			cancel()
-			if turn != x.opening || w.sticky || w.closed {
+			if turn != x.opening {
+				return
+			}
+			x.giveUp = nil
+			if w.sticky || w.closed {
 				return
 			}
 			if err != nil {
@@ -623,6 +679,18 @@ func (x *explorer) openFolder(path, note string, files ...string) {
 			}) {
 				return
 			}
+			for i, o := range unread {
+				if infos[i] == nil || o.root != roots[i] {
+					continue
+				}
+				if o.dirs[o.root] == nil {
+					o.dirs[o.root] = &dirState{stale: true}
+				}
+				if d := o.dirs[o.root]; d.info == nil {
+					d.info = infos[i]
+				}
+			}
+			toast := x.toast // lost once dst shows in place of w
 			dst := w.folderWindow(root, info)
 			tree := dst.explorer()
 			if dst != w && tree.root != "" {
@@ -642,8 +710,11 @@ func (x *explorer) openFolder(path, note string, files ...string) {
 			} else {
 				tree.setRoot(root, items, info)
 			}
-			if note != "" && tree.toast != nil {
-				tree.toast(note)
+			if dst.frame != w.frame {
+				toast = tree.toast
+			}
+			if note != "" && toast != nil {
+				toast(note)
 			}
 			if len(files) > 0 {
 				dst.open(files)

@@ -366,10 +366,10 @@ func (img *backgroundImage) packTiles(src image.Image, density int) {
 }
 
 func (n *note) chooseBackground() {
-	w, post := n.ws, ui.Current().Post
+	w, post := n.ws, n.ws.posting(ui.Current().Post)
 	win, k, before := w.win, n.backgroundGroup(), n.background()
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Filters: []mygo.FileFilter{
+		paths, err := openPicker(mygo.OpenDialogOptions{Parent: win, Filters: []mygo.FileFilter{
 			{Name: "Images", Extensions: []string{"png", "jpg", "jpeg", "gif", "svg"}},
 		}})
 		if err == nil && len(paths) == 0 {

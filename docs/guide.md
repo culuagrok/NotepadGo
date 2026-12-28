@@ -38,15 +38,27 @@ NotepadGo updates itself. It checks for a new version in the background and asks
 
 Choose **File > Open Folder…**, or drop a folder on the window, to browse it in **Explorer** beside your tabs. Press **Ctrl+B** (View > Explorer) to hide or show it; with no folder open, Ctrl+B asks for one. **File > Close Folder** closes the folder and leaves your tabs open.
 
-By default, **Automatic** reuses a window with a single blank tab and no folder. If you already have a file, a draft, several tabs or another folder open, the folder opens in a new window. Change this under **Preferences > Files > Open folders in** by choosing **New window** or **Current window**. All three options bring an already open folder to the front. Files dropped together with a folder open alongside it.
+By default, **Automatic** reuses a workspace with a single blank tab and no folder. If you already have a file, a draft, several tabs or another folder open, the folder opens in a new [workspace](#workspaces) of the same window. Change this under **Preferences > Files > Open folders in** by choosing **New window** (a window per folder) or **Current window** (replace the folder of the workspace shown). All three options bring an already open folder to the front. Files dropped together with a folder open alongside it.
 
 - Click a file to open it in a tab. A file that is open already, in any window, comes to the front with its unsaved changes. Click a folder to expand it, and drag the edge of Explorer to change its width.
 - With the keyboard, use ↑ and ↓ to move, → and ← to expand and collapse, Enter to open, and Esc to go back to the editor. Letters go to the next name that starts with them.
 - Right-click a file or folder for **New File…**, **New Folder…**, **Rename…**, **Copy Path**, showing it in the system's file manager, and moving it to the Recycle Bin or Trash. Right-click the empty space for the folder itself.
 - Explorer lists hidden files too. It reads folders as you expand them and does not watch them: use the refresh button after another program changes files. Links and junctions to folders are listed but not expanded.
-- Each window has its own folder, and the next launch brings it back. In a window too narrow for both, Explorer makes way for the editor until there is room.
+- Each workspace has its own folder, and the next launch brings it back. In a window too narrow for both, Explorer makes way for the editor until there is room.
 
-**Safety limits.** Creating and renaming never replace a file or folder of the same name. An item can't be renamed or trashed while it, or anything inside it, is open in a tab or is another window's folder: close that first. Moving to the Recycle Bin or Trash always asks, and when the system can't do it, the item stays where it is. NotepadGo never deletes it permanently instead.
+**Safety limits.** Creating and renaming never replace a file or folder of the same name. An item can't be renamed or trashed while it, or anything inside it, is open in a tab or is the folder of another workspace or window: close that first. Moving to the Recycle Bin or Trash always asks, and when the system can't do it, the item stays where it is. NotepadGo never deletes it permanently instead.
+
+### Workspaces
+
+A window can hold several workspaces, each with its own tabs, folder, Explorer and search. Once there are two, a bar at the left has a button for each: the initials and name of its folder, or **Drafts** for one without a folder. A dot marks unsaved changes.
+
+- Open another folder, or choose **File > New Workspace**, to add one. The **+** under the buttons does both.
+- Click a button to switch, or press **Ctrl+Alt+PageDown** and **Ctrl+Alt+PageUp** for the next and previous one. Tabs, unsaved text and carets stay as you left them.
+- Drag a button onto another to change the order, out of the window to give the workspace a window of its own, or onto another NotepadGo window to move it there.
+- **View > Merge All Windows** moves the workspaces of every other window into the one you are in. Windows that hold nothing close, and sticky notes stay. A window that shows a dialog, or is still saving, is left alone: answer it, then merge again.
+- Right-click a button for **Move to New Window** and **Close Workspace** (a middle click closes it too). Closing asks to save unsaved changes and leaves the files on disk alone.
+- Closing one of several windows closes all its workspaces. Closing the last one, or quitting, keeps them for the next launch.
+- Quick Open and Search All Notes list what every workspace has open, and switch to the right one.
 
 ### Command palette and Quick Open
 
@@ -135,6 +147,7 @@ Use **File > Preferences** (Ctrl+,) to search settings or **File > Keyboard Shor
 | Reopen closed tab | Ctrl+Shift+T |
 | Save / Save all | Ctrl+S / Ctrl+Alt+S |
 | Next / Previous tab | Ctrl+Tab / Ctrl+Shift+Tab |
+| Next / Previous workspace | Ctrl+Alt+PageDown / Ctrl+Alt+PageUp |
 | Find / Find next / Find previous | Ctrl+F / F3 / Shift+F3 |
 | Replace | Ctrl+H |
 | Find all (select every match) | Alt+Enter |

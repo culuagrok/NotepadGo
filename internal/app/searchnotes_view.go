@@ -306,7 +306,7 @@ func (w *workspace) searchPanel(st *notesSearch, panel ui.Element) {
 			return p
 		}
 		if strings.TrimSpace(st.query.Get()) == "" {
-			return "Unsaved notes, sticky notes and other windows are searched too"
+			return "Unsaved notes, sticky notes, other workspaces and windows are searched too"
 		}
 		return result.Get().summary(busy.Get())
 	}).Role(ui.RoleStatus).Style(s.NoShrink(true), s.Padding(0, t.Space(1)), s.FontSize(t.FontSize-2), s.SingleLine(true), s.Ellipsis("…"),
@@ -355,9 +355,8 @@ func (w *workspace) openMatch(r searchRow, q searchQuery) {
 					continue
 				}
 				o.choose(n)
-				if o != w && o.win != nil {
-					o.win.Show()
-					o.win.Focus()
+				if o != w {
+					o.show()
 				}
 				n.showMatch(r, q)
 				return
@@ -378,9 +377,8 @@ func (w *workspace) openMatch(r searchRow, q searchQuery) {
 			if err == nil {
 				if o, n := g.find(r.doc.path); n != nil {
 					n.showMatch(r, q)
-					if o == t && t != w && t.win != nil {
-						t.win.Show()
-						t.win.Focus()
+					if o == t && t != w {
+						t.show()
 					}
 				}
 			}

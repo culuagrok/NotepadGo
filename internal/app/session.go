@@ -74,6 +74,12 @@ type sessionWindow struct {
 	Pinned bool `json:"pinned,omitempty"`
 	// Color is the color of the note, "" for the theme's.
 	Color string `json:"color,omitempty"`
+	// Window tells workspaces that share a window: they have the same
+	// number, 0 for one alone in its own. Front marks the one it shows.
+	Window int  `json:"window,omitempty"`
+	Front  bool `json:"front,omitempty"`
+	// Draft is the number of a workspace without a folder in its name.
+	Draft int `json:"draft,omitempty"`
 	// Folder is the folder open in the window, Explorer whether the window
 	// shows it, and ExplorerWidth how wide, absent for the first width.
 	Folder        string  `json:"folder,omitempty"`
@@ -273,8 +279,15 @@ func (g *group) snapshot() (sessionData, map[string]backup) {
 		}
 	}
 	texts := map[string]backup{}
+	frames := g.frames()
 	for _, w := range g.windows {
 		sw := sessionWindow{Sticky: w.sticky, Pinned: w.pinned, Color: w.color}
+		if w.shared() {
+			sw.Window, sw.Front = slices.Index(frames, w.frame)+1, w.fronts()
+			if w.explorer().root == "" {
+				sw.Draft = w.draftNumber()
+			}
+		}
 		w.explorer().keep(&sw)
 		for i, n := range w.notes {
 			if n.path == "" && n.code.Buffer.Len() == 0 && !n.paper && n.backgrounds == (backgroundSet{}) {
@@ -388,7 +401,7 @@ func (g *group) beforeQuit(e *mygo.QuitEvent) {
 // askQuitAnyway asks whether to quit though the session could not keep
 // the unsaved changes, for err. It runs on a goroutine.
 func (g *group) askQuitAnyway(parent *mygo.Window, err error) bool {
-	r, derr := mygo.Dialog.Message(mygo.MessageOptions{
+	r, derr := messageDialog(mygo.MessageOptions{
 		Parent: parent, Type: mygo.MessageWarning, Buttons: []string{"Quit Anyway", "Cancel"}, CancelButton: 1,
 		Message: "Your unsaved changes could not be kept for the next launch.",
 		Detail:  err.Error() + "\n\nSave them before quitting, or quit and lose them.",
@@ -439,11 +452,22 @@ func (w *workspace) restore() {
 	if len(windows) == 0 && len(d.Tabs) > 0 {
 		windows = []sessionWindow{{Active: d.Active, Tabs: d.Tabs}} // version 1
 	}
+	frames := map[int]*frame{}
 	for i, sw := range windows {
 		dst := w
 		if i > 0 {
 			dst = g.newWorkspace()
 		}
+		if sw.Window != 0 && !sw.Sticky {
+			if f := frames[sw.Window]; f != nil {
+				dst.frame = f
+			}
+			frames[sw.Window] = dst.frame
+			if sw.Front {
+				dst.showing = dst
+			}
+		}
+		dst.draft = max(sw.Draft, 0)
 		dst.places = sw.Places
 		if len(dst.places) == 0 && sw.Bounds != nil {
 			dst.places = []place{{Bounds: *sw.Bounds}}

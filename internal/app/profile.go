@@ -86,7 +86,7 @@ func switchProfile(win *mygo.Window) {
 		message = "Restart " + appName + " on its own profile?"
 		detail = "It opens with the settings, tabs and window places of " + appName + ", apart from those of " + Name + "."
 	}
-	r, err := mygo.Dialog.Message(mygo.MessageOptions{
+	r, err := messageDialog(mygo.MessageOptions{
 		Parent: win, Type: mygo.MessageQuestion, Title: appName, Message: message, Detail: detail,
 		Buttons: []string{"Restart", "Cancel"}, DefaultButton: 0, CancelButton: 1,
 	})
@@ -104,7 +104,7 @@ func switchProfile(win *mygo.Window) {
 		err = os.WriteFile(mark, nil, 0o644)
 	}
 	if err != nil {
-		mygo.Dialog.Message(mygo.MessageOptions{Parent: win, Type: mygo.MessageError, Title: appName, Message: "The profile could not be switched.", Detail: err.Error()})
+		messageDialog(mygo.MessageOptions{Parent: win, Type: mygo.MessageError, Title: appName, Message: "The profile could not be switched.", Detail: err.Error()})
 		return
 	}
 	mygo.App.Relaunch()

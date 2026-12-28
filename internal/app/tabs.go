@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -18,14 +19,17 @@ import (
 	"notepad/internal/textfile"
 )
 
-// workspace is a window and its tabs, one per open document, as
-// Notepad++ shows them; the app's windows are a group (windows.go). Its fields and methods belong to the main thread;
+// workspace is a set of tabs, one per open document, as Notepad++ shows
+// them, and the folder they go with. It has a window to itself, or shares
+// one (frame.go); the app's workspaces are a group (windows.go). Its fields
+// and methods belong to the main thread;
 // dialogs and file I/O run on goroutines, which hand their results back
 // with later.
 type workspace struct {
+	*frame // the window it shows in, and what is the window's own
+
 	runAction  func(string) bool
 	chordState pendingKeys
-	win        *mygo.Window // nil in tests
 	notes      []*note
 	cur        int  // the index of the tab shown
 	checking   bool // checkDisk looks at the files of the tabs
@@ -33,22 +37,14 @@ type workspace struct {
 	shown  *note // the tab the window last showed
 	reveal bool  // scroll the tab shown into view
 
-	// What the window shows of the tab shown.
-	title  string
-	edited bool
-	file   string
-
-	g      *group  // the app's windows; see group()
-	closed bool    // its window closes, its tabs gone
-	places []place // where its window was, by displays, the last first (placement.go)
-	// returning: its window, minimized or full screen as the displays
-	// changed, goes to its place on them once it no longer is.
-	returning bool
-	sticky    bool            // the window is a sticky note (sticky.go)
-	pinned    bool            // the window stays above other windows
-	normal    *mygo.Rectangle // where it was before it became a sticky note
-	color     string          // the color of its sticky note; "" the theme's
-	root      ui.Element      // the window's content
+	g       *group          // the app's workspaces; see group()
+	closed  bool            // it is gone, its tabs too
+	sticky  bool            // its window is a sticky note (sticky.go)
+	normal  *mygo.Rectangle // where it was before it became a sticky note
+	home    *frame          // the window it shared before that, nil for none
+	opening atomic.Int32    // the files being read to open here
+	draft   int             // tells it from others without a folder (draftNumber), 0 before it needs to
+	color   string          // the color of its sticky note; "" the theme's
 
 	focusedAt  uint64  // when it was last focused, as its group counts (focus)
 	zoomScroll float32 // precise Ctrl+scroll short of a step in this window
@@ -92,10 +88,24 @@ func (w *workspace) invalidate() {
 // later runs fn on the main thread, from a goroutine, where the window
 // shows what it changes.
 func (w *workspace) later(fn func()) {
-	if w != nil && w.win != nil {
-		w.win.Update(fn)
-	} else {
-		fn()
+	if w != nil {
+		if win := w.win; win != nil {
+			win.Update(fn)
+			return
+		}
+	}
+	fn()
+}
+
+// posting is post, of the view of w, going on once w is in another window
+// and the one of that view closed.
+func (w *workspace) posting(post func(func())) func(func()) {
+	return func(fn func()) {
+		if w != nil && w.win != nil {
+			w.later(fn)
+		} else {
+			post(fn)
+		}
 	}
 }
 
@@ -246,9 +256,11 @@ func (w *workspace) openNote(path string) *note {
 // Explorer moved something meanwhile, repeat the read with the same action
 // (including a sticky note's choice or a search result's selection).
 func (w *workspace) readForOpen(g *group, path string, ready func(string, textfile.File, textfile.Stamp, error)) func() {
+	w.opening.Add(1)
 	before := g.claims.version()
 	f, st, err := textfile.Load(path, "")
 	return func() {
+		w.opening.Add(-1)
 		if w.closed {
 			return
 		}
@@ -275,9 +287,8 @@ func (w *workspace) readForOpen(g *group, path string, ready func(string, textfi
 func (w *workspace) openRead(path string, f textfile.File, st textfile.Stamp, err error) {
 	if o, n := w.group().find(path); n != nil {
 		o.choose(n)
-		if o != w && o.win != nil {
-			o.win.Show()
-			o.win.Focus()
+		if o != w {
+			o.show()
 		}
 		return
 	}
@@ -320,7 +331,7 @@ func (w *workspace) openNow(paths []string) {
 // openDialog asks which files to open, and opens them.
 func (w *workspace) openDialog() {
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: w.win, Filters: openFilters(), Multiple: true})
+		paths, err := openPicker(mygo.OpenDialogOptions{Parent: w.win, Filters: openFilters(), Multiple: true})
 		if err != nil {
 			log.Println("open:", err)
 		}
@@ -495,7 +506,7 @@ func (w *workspace) revert(n *note) {
 	}
 	name := n.title()
 	go func() {
-		r, err := mygo.Dialog.Message(mygo.MessageOptions{
+		r, err := messageDialog(mygo.MessageOptions{
 			Parent: w.win, Type: mygo.MessageWarning, Buttons: []string{"Revert", "Cancel"}, CancelButton: 1,
 			Message: fmt.Sprintf("Revert “%s” to the saved file?", name),
 			Detail:  "Your unsaved changes will be lost.",
@@ -544,10 +555,13 @@ func (w *workspace) closeTab(n *note, done func(closed bool)) {
 		return
 	}
 	n.closing = true
+	if !w.fronts() {
+		w.group().focus(w) // show what the question names
+	}
 	w.choose(n)
 	name, untitled := n.title(), n.path == ""
 	go func() {
-		answer := w.askToSave(name, untitled)
+		answer := askToSave(w, name, untitled)
 		w.later(func() {
 			n.closing = false
 			switch answer {
@@ -631,7 +645,8 @@ const (
 
 // askToSave asks whether to save a document's changes before its tab
 // closes, with the buttons where each platform puts them.
-func (w *workspace) askToSave(name string, untitled bool) answer {
+// It runs on a goroutine; tests replace it.
+var askToSave = func(w *workspace, name string, untitled bool) answer {
 	save := "Save"
 	if untitled {
 		save = "Save…"
@@ -641,7 +656,7 @@ func (w *workspace) askToSave(name string, untitled bool) answer {
 	if runtime.GOOS == "darwin" {
 		buttons, discardAt, cancelAt = []string{save, "Cancel", "Don't Save"}, 2, 1
 	}
-	r, err := mygo.Dialog.Message(mygo.MessageOptions{
+	r, err := messageDialog(mygo.MessageOptions{
 		Parent: w.win, Type: mygo.MessageWarning, Buttons: buttons, CancelButton: cancelAt,
 		Message: fmt.Sprintf("Do you want to save the changes to “%s”?", name),
 		Detail:  "Your changes will be lost if you don't save them.",
@@ -663,7 +678,7 @@ func (w *workspace) askSavePath(name, path string) string {
 	if def == "" {
 		def = name + ".txt"
 	}
-	p, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: w.win, DefaultPath: def, Filters: saveFilters()})
+	p, err := savePicker(mygo.SaveDialogOptions{Parent: w.win, DefaultPath: def, Filters: saveFilters()})
 	if err != nil {
 		log.Println("save:", err)
 		return ""
@@ -674,7 +689,7 @@ func (w *workspace) askSavePath(name, path string) string {
 // askOverwrite asks what to do with a file another program changed:
 // 0 overwrites it, 1 reverts to it, and anything else cancels.
 func (w *workspace) askOverwrite(name string) int {
-	r, err := mygo.Dialog.Message(mygo.MessageOptions{
+	r, err := messageDialog(mygo.MessageOptions{
 		Parent: w.win, Type: mygo.MessageWarning, Buttons: []string{"Overwrite", "Revert", "Cancel"}, CancelButton: 2,
 		Message: fmt.Sprintf("Another program changed “%s”.", name),
 		Detail:  "Overwrite it with your version, or revert to the file's?",
@@ -688,7 +703,7 @@ func (w *workspace) askOverwrite(name string) int {
 // askSaveElsewhere asks whether to save a file that can't be written to
 // another file.
 func (w *workspace) askSaveElsewhere(name string) bool {
-	r, err := mygo.Dialog.Message(mygo.MessageOptions{
+	r, err := messageDialog(mygo.MessageOptions{
 		Parent: w.win, Type: mygo.MessageWarning, Buttons: []string{"Save As…", "Cancel"}, CancelButton: 1,
 		Message: fmt.Sprintf("“%s” can't be written.", name),
 		Detail:  "It is read-only, or you don't have permission to change it. Save it as another file?",
@@ -710,20 +725,56 @@ func (w *workspace) showErrorNow(message string, err error) {
 	if w.win == nil {
 		return
 	}
-	mygo.Dialog.Message(mygo.MessageOptions{Parent: w.win, Type: mygo.MessageError, Message: message, Detail: err.Error()})
+	messageDialog(mygo.MessageOptions{Parent: w.win, Type: mygo.MessageError, Message: message, Detail: err.Error()})
 }
 
 // ---- The window ----
 
-// view makes the window: the tabs, and the document of the one shown.
+// view makes the window of w: the bar of its workspaces, when it holds
+// several, and the one it shows.
 func (w *workspace) view() {
+	g, f := w.group(), w.frame
+	// A window that loses its last workspace closes: until then it goes on
+	// showing it.
+	last := g.front(f)
+	front := func() *workspace {
+		f.moves.Get()
+		if o := g.front(f); o != nil {
+			last = o
+		}
+		return last
+	}
 	// Files dropped anywhere on the window, from Explorer, Finder or a file
-	// manager, open in tabs, and a folder in the window's Explorer.
+	// manager, open in tabs, and a folder in Explorer.
 	fileOver := ui.NewSignal(false)
-	w.followLook()
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&w.root).
+	followLook(front)
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&f.root).
+		OnFileDrop(func(paths []string) {
+			if o := g.front(f); o != nil {
+				o.openDropped(paths)
+			}
+		}).OnFileDragOver(fileOver.Set).
+		Children(func() {
+			ui.Show(func() bool { f.moves.Get(); return len(g.spaces(f)) > 1 }, func() { g.rail(f) })
+			ui.DynamicOn(front, func(o *workspace) {
+				if o != nil {
+					o.content()
+				}
+			})
+			ui.Show(fileOver, dropHint)
+		})
+	ui.Watch(func() int { f.moves.Get(); return len(g.spaces(f)) }, func(int, int) {
+		if o := g.target(); o != nil && o.frame == f {
+			o.checkSpaceMenus()
+		}
+	})
+}
+
+// content makes what the window shows of w: the tabs, and the document of
+// the one shown.
+func (w *workspace) content() {
+	ui.Column().Key("workspace-content").Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).
 		OnScroll(w.wheelZoom).OnPinch(w.pinchZoom).
-		OnFileDrop(w.openDropped).OnFileDragOver(fileOver.Set).
 		Children(func() {
 			w.palettes()
 			w.searchDialog()
@@ -742,12 +793,13 @@ func (w *workspace) view() {
 					}
 				})
 			})
-			ui.Show(fileOver, dropHint)
 		})
 	// The menus follow the tab shown, and the window's title its name.
 	ui.Watch(func() *note { w.ver.Get(); return w.active() }, func(n, _ *note) {
 		w.shown = n
-		syncMenus(n)
+		if w.group().target() == w {
+			syncMenus(n)
+		}
 		w.touch()
 	})
 	ui.Watch(func() windowTitle {

@@ -34,14 +34,15 @@ func (w *workspace) explorerSplit(doc func()) {
 	x := w.explorer()
 	c := ui.Current()
 	// The window shows: from here, folders are read off the main thread. Reads
-	// begun in a window this one takes the place of (setSticky) are lost.
-	x.stop()
+	// begun in a window this one takes the place of (setSticky) are lost. A
+	// folder still opening goes on, whichever workspace shows meanwhile.
+	x.stopReads()
 	x.asking = false
 	mount := new(byte)
 	x.mount, x.post, x.toast = mount, c.Post, c.Toast
 	ui.OnCleanup(func() {
 		if x.mount == mount {
-			x.stop()
+			x.stopReads()
 			x.mount, x.post, x.toast = nil, nil, nil
 		}
 	})
@@ -57,7 +58,7 @@ func (w *workspace) explorerSplit(doc func()) {
 		return editorMinWidth
 	}
 	size := c.Size()
-	room := func() bool { return size.Get().Width >= explorerMinWidth+docMin() }
+	room := func() bool { return size.Get().Width-w.railWide() >= explorerMinWidth+docMin() }
 	shows := ui.NewMemo(func() bool {
 		w.ver.Get()
 		x.ver.Get()

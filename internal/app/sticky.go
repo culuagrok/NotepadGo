@@ -52,7 +52,8 @@ var stickyIcons = sync.OnceValue(func() (ic struct{ pin, pinned, window, close, 
 // setSticky makes the window of w a sticky note, or a window with tabs
 // again. A window's title bar is made with it, so a new window takes the
 // place of the old, where it was: as large as a note, or as the window
-// was before it became one.
+// was before it became one. A workspace that shares its window leaves it to
+// become a note, and goes back to it, while it is open, to be one again.
 func (w *workspace) setSticky(v bool) {
 	if w.sticky == v {
 		return
@@ -71,7 +72,18 @@ func (w *workspace) setSticky(v bool) {
 	x.naming.close()
 	x.changed()
 	g := w.group()
-	if old := w.win; old != nil && g.show != nil {
+	old, alone := w.win, !w.shared()
+	home := w.home
+	w.home = nil
+	if v && !alone {
+		w.home = w.frame
+		w.leave()
+		g.focus(w)
+	}
+	if !v && homeOf(g, home) != nil {
+		w.enter(home)
+		w.show()
+	} else if old != nil && g.show != nil {
 		b := old.Bounds()
 		width, height := stickyWidth, stickyHeight
 		if v {
@@ -83,13 +95,27 @@ func (w *workspace) setSticky(v bool) {
 		}
 		w.places = nil // those of a window of the other kind, and size
 		g.show(w, &mygo.Point{X: b.X, Y: b.Y}, width, height)
-		old.Close() // the window shown now is w.win: closing the old one closes nothing of w's
+		if alone {
+			old.Close() // the window shown now is w.win: closing the old one closes nothing of w's
+		}
 		w.win.Focus()
 	}
 	x.sync()
 	syncMenus(w.active())
 	g.touch()
 	w.redraw()
+}
+
+// homeOf is the workspace the window home shows, nil when it is no more one
+// with tabs that a note can go back to.
+func homeOf(g *group, home *frame) *workspace {
+	if home == nil {
+		return nil
+	}
+	if o := g.front(home); o != nil && !o.sticky {
+		return o
+	}
+	return nil
 }
 
 // setPinned keeps the window of w above other windows, or not.
@@ -157,11 +183,7 @@ func (w *workspace) unstick() {
 	if shown != nil {
 		d.choose(shown)
 	}
-	g.focus(d)
-	if d.win != nil {
-		d.win.Show()
-		d.win.Focus()
-	}
+	d.show()
 	syncMenus(d.active())
 }
 
@@ -202,7 +224,7 @@ var askOpenInNote = func(w *workspace, names []string, current string) openChoic
 		detail = fmt.Sprintf("Replacing shows “%s” in place of “%s”, closing it, asking to save it first if it has unsaved changes, and the others in notes of their own.", names[0], current)
 		newLabel = "New Sticky Notes"
 	}
-	r, err := mygo.Dialog.Message(mygo.MessageOptions{
+	r, err := messageDialog(mygo.MessageOptions{
 		Parent: w.win, Type: mygo.MessageQuestion, Message: message, Detail: detail,
 		Buttons: []string{newLabel, "Replace This Note", "Cancel"}, DefaultButton: 0, CancelButton: 2,
 	})
@@ -227,9 +249,8 @@ func (w *workspace) openInNote(paths []string) {
 	for _, p := range paths {
 		if o, n := g.find(p); n != nil {
 			o.choose(n)
-			if o != w && o.win != nil {
-				o.win.Show()
-				o.win.Focus()
+			if o != w {
+				o.show()
 			}
 			continue
 		}

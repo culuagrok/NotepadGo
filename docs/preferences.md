@@ -8,7 +8,7 @@ Search by label or JSON name. Filter by category or choose **Modified** to revie
 
 Normal windows and sticky notes have separate fonts, zoom and Paper styles. Group backgrounds apply to notes without individual overrides. Sticky notes, Paper Mode and live Markdown preview always wrap. The default **Markdown** wrap setting wraps Markdown files in regular editing mode.
 
-Under **Files > Open folders in**, choose **Automatic**, **New window** or **Current window**. Automatic reuses an empty window. Opening a folder already in another window brings that window forward. The JSON key `files.openFoldersIn` accepts `automatic`, `new window` and `current window`.
+Under **Files > Open folders in**, choose **Automatic**, **New window** or **Current window**. Automatic reuses an empty workspace, or adds a [workspace](guide.md#workspaces) to the window. New window gives each folder its own window, and Current window replaces the folder shown. Opening a folder that is already open brings it forward. The JSON key `files.openFoldersIn` accepts `automatic`, `new window` and `current window`.
 
 ## Change a shortcut
 

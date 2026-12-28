@@ -237,7 +237,7 @@ func (w *workspace) searchTabs() []searchDoc {
 		case o != w && o.sticky:
 			detail = "Sticky note"
 		case o != w:
-			detail = "Other window"
+			detail = o.whereabouts(w)
 		}
 		if n.path != "" {
 			if detail != "" {

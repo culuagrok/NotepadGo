@@ -24,7 +24,7 @@ func aboutMessage(version string) (title, message, detail string) {
 // showAbout shows the About dialog without blocking the main thread.
 func showAbout(win *mygo.Window) {
 	title, message, detail := aboutMessage(mygo.App.Version())
-	go mygo.Dialog.Message(mygo.MessageOptions{
+	go messageDialog(mygo.MessageOptions{
 		Parent: win, Type: mygo.MessageInfo, Title: title, Message: message, Detail: detail,
 	})
 }

@@ -200,7 +200,7 @@ func (n *note) applyMerge(m textfile.Merged, f textfile.File, st textfile.Stamp)
 func (w *workspace) askClash(n *note, done func(ok bool)) {
 	name := n.title()
 	go func() {
-		r, err := mygo.Dialog.Message(mygo.MessageOptions{
+		r, err := messageDialog(mygo.MessageOptions{
 			Parent: w.win, Type: mygo.MessageWarning, Buttons: []string{"Merge", "Keep Mine", "Save As…", "Cancel"}, CancelButton: 3,
 			Message: fmt.Sprintf("Another program changed “%s”, and some of its changes clash with yours.", name),
 			Detail:  "Merge marks the parts that clash in the text, for you to settle before saving. Keep Mine overwrites the file with your version. Save As keeps both files.",
