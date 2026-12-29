@@ -345,7 +345,7 @@ func (n *note) view() {
 			ui.Text(func() string {
 				n.ver.Get()
 				if n.baseLost {
-					return "Another program changed this file since your unsaved changes were kept. Merge marks where the two differ."
+					return "This file is not as it was when your unsaved changes were kept: another program changed it, or saving it was cut short. Merge marks where the two differ."
 				}
 				return "Another program changed this file, and some of its changes clash with yours. Merge marks the parts that clash."
 			}).Style(s.Grow(1))

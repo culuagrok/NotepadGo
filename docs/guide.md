@@ -127,7 +127,7 @@ Search **SJIS** in the palette or use the shortcuts below. The editor displays U
 
 ### Windows and sessions
 - **Reopen Closed Tab** (Ctrl+Shift+T) brings back the last tab you closed, where it was, with its undo history and any changes you chose not to save. Press it again for the one before, up to 20. Sticky notes come back as sticky notes. Closed tabs are kept in memory only, so quitting forgets them.
-- **Session snapshot**, as in Notepad++: quitting never asks you to save. The next launch reopens your tabs, unsaved text included.
+- **Session snapshot**, as in Notepad++: quitting never asks you to save. The next launch reopens your tabs, unsaved text included. If the computer stops in the middle of a save, or the list of tabs is damaged, the next launch brings the unsaved text back and tells you what it recovered.
 - When another app edits the same file, NotepadGo merges changes on separate lines. If the same lines changed, choose **Merge** to review the conflicts, **Keep Mine**, **Save As** or **Revert**.
 - Drag files onto the window to open them, or a folder to browse it in Explorer. Drag a tab out of the window to give it its own window.
 - Light and dark themes that follow the system, or switch them with Ctrl+Shift+D. View > Theme also has Paper (warm, yellowed paper like an old book) and Mint, and three dark ones: Gray, Midnight and Coffee. Your choice is kept for the next launch.

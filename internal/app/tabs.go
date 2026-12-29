@@ -442,7 +442,9 @@ func (w *workspace) save(n *note, mode saveMode, done func(ok bool)) {
 			finish(false)
 			return
 		}
+		written := g.session.guard(n.id, target, snap)
 		newSt, err := textfile.Store(target, snap)
+		written()
 		if err != nil {
 			c.release()
 		}
@@ -458,7 +460,9 @@ func (w *workspace) save(n *note, mode saveMode, done func(ok bool)) {
 			finish(false)
 			return
 		}
-		addRecent(target)
+		if w.win != nil {
+			addRecent(target)
+		}
 		w.later(func() {
 			n.saving = false
 			n.path = target

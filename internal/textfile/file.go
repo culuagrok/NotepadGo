@@ -4,6 +4,7 @@
 package textfile
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -76,20 +77,18 @@ func Load(path, id string) (File, Stamp, error) {
 
 // Store writes f to the file at path. It writes in place, as Notepad
 // and Notepad++ do, which keeps the file's permissions, owner, links and
-// other metadata; the session keeps the text until the save succeeds.
+// other metadata. The caller keeps the text until it returns: a crash
+// meanwhile can leave the file part old, part new.
 func Store(path string, f File) (Stamp, error) {
 	b, err := Encode(f)
 	if err != nil {
 		return Stamp{}, err
 	}
-	h, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
+	h, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o666)
 	if err != nil {
 		return Stamp{}, err
 	}
-	_, err = h.Write(b)
-	if err == nil {
-		err = h.Sync()
-	}
+	err = overwrite(h, b)
 	if cerr := h.Close(); err == nil {
 		err = cerr
 	}
@@ -101,6 +100,55 @@ func Store(path string, f File) (Stamp, error) {
 		return Stamp{}, err
 	}
 	return StampOf(info), nil
+}
+
+// target is the part of *os.File that overwrite uses.
+type target interface {
+	io.Writer
+	io.WriterAt
+	Stat() (fs.FileInfo, error)
+	Truncate(size int64) error
+	Sync() error
+}
+
+// overwrite makes b the content of h. What makes the file longer goes
+// first: when the disk has no room for it, the file stays as it was.
+func overwrite(h target, b []byte) error {
+	info, err := h.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() { // a pipe or a device
+		if _, err := h.Write(b); err != nil {
+			return err
+		}
+		return h.Sync()
+	}
+	size := info.Size()
+	head := b
+	if int64(len(b)) > size {
+		head = b[:size]
+		if _, err = h.WriteAt(b[size:], size); err == nil {
+			err = h.Sync()
+		}
+		if err != nil {
+			if terr := h.Truncate(size); terr != nil {
+				err = errors.Join(err, terr)
+			}
+			return err
+		}
+	}
+	if len(head) > 0 {
+		if _, err := h.WriteAt(head, 0); err != nil {
+			return err
+		}
+	}
+	if int64(len(b)) < size {
+		if err := h.Truncate(int64(len(b))); err != nil {
+			return err
+		}
+	}
+	return h.Sync()
 }
 
 // ChangedOnDisk reports whether the file at path is no longer what st

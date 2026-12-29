@@ -52,6 +52,8 @@ type group struct {
 	quitting bool     // the app quits: its windows close, keeping their tabs
 	discard  bool     // quit without keeping unsaved changes
 
+	recovered recovery // what the launch recovered, to tell once a window shows
+
 	wrap           *bool  // View > Word Wrap for every tab; nil: Markdown only
 	newMode        string // File > New Note Mode: modePlain, modeMarkdown or modePaper
 	openFoldersIn  string // Files > Open folders in

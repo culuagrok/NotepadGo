@@ -215,6 +215,9 @@ func start() {
 		showWindow(g.front(f), nil, 0, 0)
 	}
 	g.focus(t)
+	if message, detail := g.recovered.message(); message != "" {
+		tellUser(t, message, detail)
+	}
 	g.startReminders()
 	g.watchFiles()
 	mygo.App.OnSecondInstance(func(args []string, wd string) {

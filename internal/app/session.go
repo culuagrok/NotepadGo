@@ -123,6 +123,7 @@ type session struct {
 	mu      sync.Mutex
 	seq     uint64            // the snapshot last written
 	written map[string]uint64 // the rev of each backup written
+	over    map[string]bool   // the saves that ended, whose file of saving is still to remove (recover.go)
 }
 
 // openSession returns the session of the app, nil when it has no place.
@@ -135,28 +136,18 @@ func openSession() *session {
 	return newSession(filepath.Join(data, "Session"))
 }
 
-func newSession(dir string) *session { return &session{dir: dir, written: map[string]uint64{}} }
+func newSession(dir string) *session {
+	return &session{dir: dir, written: map[string]uint64{}, over: map[string]bool{}}
+}
 
 func (s *session) backupDir() string           { return filepath.Join(s.dir, "backup") }
 func (s *session) backupPath(id string) string { return filepath.Join(s.backupDir(), id+".txt") }
 
-// load reads the session; one never written is empty.
-func (s *session) load() (sessionData, error) {
-	var d sessionData
-	b, err := os.ReadFile(filepath.Join(s.dir, "session.json"))
-	if errors.Is(err, fs.ErrNotExist) {
-		return d, nil
-	}
-	if err == nil {
-		err = json.Unmarshal(b, &d)
-	}
-	return d, err
-}
-
 // store writes snapshot seq of the session, unless a later one was
 // written already: the backups whose text changed, the list of tabs, and
-// it removes the backups no tab has any more. It fails when the tabs are
-// not all kept.
+// it removes the backups no tab has any more, of those this run wrote or
+// restored: any other may be the only copy of its text (recover.go). It
+// fails when the tabs are not all kept.
 func (s *session) store(seq uint64, d sessionData, texts map[string]backup) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -164,6 +155,11 @@ func (s *session) store(seq uint64, d sessionData, texts map[string]backup) erro
 		return nil
 	}
 	s.seq = seq
+	for id := range s.over {
+		if err := os.Remove(filepath.Join(s.savingDir(), id+".txt")); err == nil || errors.Is(err, fs.ErrNotExist) {
+			delete(s.over, id)
+		}
+	}
 	if err := os.MkdirAll(s.backupDir(), 0o700); err != nil {
 		return err
 	}
@@ -180,7 +176,7 @@ func (s *session) store(seq uint64, d sessionData, texts map[string]backup) erro
 	}
 	js, err := json.MarshalIndent(d, "", "  ")
 	if err == nil {
-		err = writeAtomic(filepath.Join(s.dir, "session.json"), js)
+		err = writeAtomic(s.listPath(), js)
 	}
 	if err != nil {
 		return errors.Join(append(errs, err)...)
@@ -188,11 +184,13 @@ func (s *session) store(seq uint64, d sessionData, texts map[string]backup) erro
 	entries, _ := os.ReadDir(s.backupDir())
 	for _, e := range entries {
 		id, ok := strings.CutSuffix(e.Name(), ".txt")
-		if _, kept := texts[id]; ok && kept {
+		_, kept := texts[id]
+		if _, ours := s.written[id]; ok && (kept || !ours) {
 			continue
 		}
 		if err := os.Remove(filepath.Join(s.backupDir(), e.Name())); err != nil {
 			log.Println("session:", err) // it goes next time
+			continue
 		}
 		delete(s.written, id)
 	}
@@ -416,11 +414,9 @@ func (w *workspace) restore() {
 	if g.session == nil {
 		return
 	}
-	d, err := g.session.load()
-	if err != nil {
-		log.Println("session:", err)
-		return
-	}
+	d, recovered := g.session.load()
+	recovered.cut = g.session.resume(&d)
+	g.recovered = recovered
 	g.normal = d.editorAppearance.normalized()
 	g.recentCommands = d.RecentCommands
 	g.reminderHistory = d.Reminders
@@ -448,12 +444,8 @@ func (w *workspace) restore() {
 	if d.OutlineWidth != 0 {
 		g.outlineWidth.Set(min(max(d.OutlineWidth, outlineMinWidth), outlineMaxWidth))
 	}
-	windows := d.Windows
-	if len(windows) == 0 && len(d.Tabs) > 0 {
-		windows = []sessionWindow{{Active: d.Active, Tabs: d.Tabs}} // version 1
-	}
 	frames := map[int]*frame{}
-	for i, sw := range windows {
+	for i, sw := range d.Windows {
 		dst := w
 		if i > 0 {
 			dst = g.newWorkspace()
@@ -498,6 +490,7 @@ func (w *workspace) restore() {
 			g.windows = slices.DeleteFunc(g.windows, func(o *workspace) bool { return o == dst })
 		}
 	}
+	g.recoverStrays()
 }
 
 // restoreTab returns the note of a tab of the session, or nil when it
@@ -508,12 +501,11 @@ func (w *workspace) restoreTab(t sessionTab) *note {
 		return nil
 	}
 	s := w.group().session
-	text, hasText := "", false
-	if t.Edited {
-		if b, err := os.ReadFile(s.backupPath(t.ID)); err == nil {
-			text, hasText = string(b), true
-		}
-	}
+	// The list can be older than the backups: a tab it has as saved may have
+	// unsaved changes too.
+	b, err := os.ReadFile(s.backupPath(t.ID))
+	text, hasText := string(b), err == nil
+	apart := err != nil && !errors.Is(err, fs.ErrNotExist) // the backup stays apart from the tab
 	var n *note
 	if t.Path == "" {
 		if !hasText && (t.Edited || !t.Paper && t.Backgrounds == (backgroundSet{})) {
@@ -528,6 +520,16 @@ func (w *workspace) restoreTab(t sessionTab) *note {
 		f, st, err := textfile.Load(t.Path, t.SavedEncoding)
 		switch {
 		case err == nil:
+			if hasText && !t.Edited {
+				if text == f.Text { // saved since
+					s.wrote(t.ID, 0)
+					hasText = false
+				} else if !newer(s.backupPath(t.ID), t.Path) {
+					// The file was saved after it: it is no change of the
+					// file as it is now, and opens in a tab of its own.
+					hasText, apart = false, true
+				}
+			}
 			n = newNote(t.Path, f, st)
 			if hasText && st != t.Stamp {
 				// What the file had when the changes were kept is gone:
@@ -542,7 +544,9 @@ func (w *workspace) restoreTab(t sessionTab) *note {
 			return nil
 		}
 	}
-	n.id = t.ID
+	if !apart {
+		n.id = t.ID
+	}
 	n.preview = t.Preview
 	n.paper = t.Paper
 	n.peakDetails, n.subSummaryHidden, n.showDoneTasks = t.PeakDetails, t.HideSubscriptions, t.ShowDoneTasks
