@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.10.0
 
 - Opening a file that is inside a folder you have open now shows it in that folder's workspace instead of the one you are in, such as Drafts.
 - A power cut or crash in the middle of a save no longer loses text: the next launch has all of it in the tab, unsaved, and tells you. When the disk has no room for a longer version, the file keeps the one it had.
