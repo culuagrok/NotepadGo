@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -646,9 +647,10 @@ func TestExplorerPane(t *testing.T) {
 	// The keys are in the tree; none of them types in the editor.
 	key := func(k ui.Key) { t.Helper(); tt.Key(0, k); tt.Frame() }
 	text := readme.text()
-	if x.chosen.Peek() != at("Archive") || !x.focused {
-		t.Fatalf("the tree has not the keys: %q %v", x.chosen.Peek(), x.focused)
+	if x.chosen.Peek() != at("README.md") || !x.focused {
+		t.Fatalf("the tree has not the keys, on the file shown: %q %v", x.chosen.Peek(), x.focused)
 	}
+	key(ui.KeyHome)
 	key(ui.KeyDown)
 	key(ui.KeyRight)
 	waitFor(t, tt, "Right does not expand", func() bool { return tt.HasText("app.md") })
@@ -796,6 +798,94 @@ func TestExplorerPane(t *testing.T) {
 	w.closeFolder()
 	w.setSticky(false)
 	waitFor(t, tt, "Explorer does not come back", func() bool { return tt.HasText("Hide Explorer") && tt.HasText("Archive") })
+}
+
+// The tree follows the tab shown: its file is chosen and in view, in folders
+// expanded for it.
+func TestExplorerFollowsTab(t *testing.T) {
+	dir := t.TempDir()
+	putFiles(t, dir, "in/deep/er/z.md", "in/b.md", "a.md")
+	for i := range 60 {
+		putFiles(t, dir, fmt.Sprintf("in/deep/f%02d.md", i))
+	}
+	out := t.TempDir()
+	putFiles(t, out, "far.md")
+	at := func(n string) string { return filepath.Join(dir, filepath.FromSlash(n)) }
+	w := newGroup(nil).newWorkspace()
+	w.group().openFoldersIn = folderCurrent
+	w.openNow([]string{at("a.md"), filepath.Join(out, "far.md"), at("in/deep/er/z.md")})
+	z := w.active()
+	tt := ui.NewTester(w.view, 900, 400)
+	defer tt.Close()
+	tt.Frame()
+	x := w.explorer()
+	chosen := func(what, path string) {
+		t.Helper()
+		waitFor(t, tt, what, func() bool { return x.seeking == "" && x.chosen.Peek() == path })
+		if path != "" && !x.showsRow(path) {
+			t.Fatalf("%s: no row of %s in %q", what, path, rowNames(x))
+		}
+	}
+
+	x.openFolder(dir, "")
+	waitFor(t, tt, "the folder does not open", func() bool { return x.root == dir })
+	chosen("the file open already", z.path)
+
+	// Other tabs, by any way to them; a file elsewhere has no row.
+	w.cycle(-1)
+	chosen("a file outside the folder", "")
+	w.cycle(-1)
+	chosen("a file at the top", at("a.md"))
+	w.openNow([]string{at("in/deep/f59.md")})
+	chosen("a file opened", at("in/deep/f59.md"))
+	// Only rows in view are made: twice, as the tab has the name too.
+	waitFor(t, tt, "the row is not scrolled into view", func() bool {
+		return len(slices.DeleteFunc(tt.Texts(), func(s string) bool { return s != "f59.md" })) >= 2
+	})
+	w.newTab()
+	chosen("an untitled tab", "")
+
+	// A folder the user collapses stays so until another tab shows.
+	w.choose(z)
+	chosen("back to the first", z.path)
+	x.setOpen(at("in"), false)
+	z.changed()
+	x.refresh()
+	for range 5 {
+		tt.Frame()
+	}
+	if x.open.PeekHas(at("in")) || x.chosen.Peek() != at("in") {
+		t.Fatalf("the folder collapsed: open %v, chosen %q", x.open.PeekKeys(), x.chosen.Peek())
+	}
+
+	// Hidden, it reads nothing, and catches up as it shows.
+	w.toggleExplorer()
+	tt.Frame()
+	w.openNow([]string{at("in/b.md")})
+	tt.Frame()
+	if x.open.PeekHas(at("in")) {
+		t.Fatal("a hidden tree expanded")
+	}
+	w.toggleExplorer()
+	chosen("a tree shown again", at("in/b.md"))
+
+	// A file the tree has not heard of, as after Save As.
+	putFiles(t, dir, "in/new.md")
+	w.openNow([]string{at("in/new.md")})
+	chosen("a new file", at("in/new.md"))
+
+	// One that is gone ends the search.
+	w.choose(z)
+	chosen("a file before it goes", z.path)
+	w.openNow([]string{at("a.md")})
+	chosen("another file", at("a.md"))
+	if err := os.Remove(z.path); err != nil {
+		t.Fatal(err)
+	}
+	x.refresh()
+	waitFor(t, tt, "the tree is not read again", func() bool { return !slices.Contains(rowNames(x), "   z.md") })
+	w.choose(z)
+	chosen("a file that is gone", "")
 }
 
 // Moving tabs leaves the folders of both windows, and a window with one.

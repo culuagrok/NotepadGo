@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Explorer now shows which file you are in. Open a note or switch tabs, and it expands the folders around the file, selects it and scrolls to it.
+
 ## 1.10.0
 
 - Opening a file that is inside a folder you have open now shows it in that folder's workspace instead of the one you are in, such as Drafts.

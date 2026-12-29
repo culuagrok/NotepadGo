@@ -189,6 +189,16 @@ func (x *explorer) tree(c *ui.Context, t *ui.Theme, shows func() bool) {
 		}
 		return pathKey(n.path)
 	})
+	// The tree follows the tab shown, and catches up once it shows itself.
+	type tab struct {
+		root, path string
+		on         bool
+	}
+	ui.Watch(func() tab { x.ver.Get(); return tab{x.root, active.Get(), shows()} }, func(v, _ tab) {
+		if v.on {
+			x.follow(v.path)
+		}
+	})
 	keys := ui.NewSignal(false) // the tree has the keyboard
 	roots := func() []treeItem {
 		x.ver.Get()

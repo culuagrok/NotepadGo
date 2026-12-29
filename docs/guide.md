@@ -40,6 +40,7 @@ Choose **File > Open Folder…**, or drop a folder on the window, to browse it i
 
 By default, **Automatic** reuses a workspace with a single blank tab and no folder. If you already have a file, a draft, several tabs or another folder open, the folder opens in a new [workspace](#workspaces) of the same window. Change this under **Preferences > Files > Open folders in** by choosing **New window** (a window per folder) or **Current window** (replace the folder of the workspace shown). All three options bring an already open folder to the front. Files dropped together with a folder open alongside it, unless another open folder holds them.
 
+- Explorer follows the tab you are in: it expands the folders around that file, selects it and scrolls to it. The selection clears for a file outside the folder or an untitled tab. A folder you collapse stays collapsed until you switch tabs or show Explorer again.
 - Click a file to open it in a tab. A file that is open already, in any window, comes to the front with its unsaved changes. Click a folder to expand it, and drag the edge of Explorer to change its width.
 - With the keyboard, use ↑ and ↓ to move, → and ← to expand and collapse, Enter to open, and Esc to go back to the editor. Letters go to the next name that starts with them.
 - Right-click a file or folder for **New File…**, **New Folder…**, **Rename…**, **Copy Path**, showing it in the system's file manager, and moving it to the Recycle Bin or Trash. Right-click the empty space for the folder itself.

@@ -88,6 +88,10 @@ type explorer struct {
 	opening uint64             // counts folders asked for: the last one wins
 	giveUp  context.CancelFunc // stops reading the folder asked for
 	reveal  string             // the entry to choose once its folder was read
+	seeking string             // the file of the tab shown, on the way to its row (follow)
+	seekAt  string             // the folder on that way to look in next
+	reread  bool               // seekAt was read again, as it didn't list the file
+	follows string             // the row chosen for the tab shown last
 	asking  bool               // the folder picker shows
 
 	room      bool               // the window is wide enough to show it
@@ -331,6 +335,7 @@ func (x *explorer) loaded(dir string, d *dirState, items []treeItem, err error) 
 	x.settle(dir, old)
 	x.changed()
 	x.sync()
+	x.seek()
 }
 
 // forget drops what was read of path and below it, collapsed.
@@ -520,6 +525,73 @@ func (x *explorer) settle(dir string, old []treeItem) {
 		next = rows[min(max(at, 0), len(rows)-1)].path
 	}
 	x.chosen.Set(next)
+}
+
+// ---- The file of the tab shown ----
+
+// follow chooses the row of the file at path, that of the tab shown, and
+// scrolls to it, expanding the folders around it. A file elsewhere, or "" for
+// a tab without one, has no row: the one of the tab before is left.
+func (x *explorer) follow(path string) {
+	x.seeking, x.seekAt, x.reread = path, x.root, false
+	if x.root == "" || path == "" || !within(x.root, path) {
+		x.unfollow()
+		return
+	}
+	x.seek()
+}
+
+// unfollow gives up the file sought and takes the choice off the one before.
+func (x *explorer) unfollow() {
+	x.seeking = ""
+	if x.follows != "" && x.chosen.Peek() == x.follows {
+		x.chosen.Set("")
+	}
+	x.follows = ""
+}
+
+// seek goes on to the row of the file sought, as far as the folders on the
+// way were read; loaded calls it again for the rest.
+func (x *explorer) seek() {
+	for x.seeking != "" {
+		dir := x.seekAt
+		if dir != x.root && (!x.open.PeekHas(dir) || !x.showsRow(dir)) {
+			x.unfollow() // collapsed since, or gone
+			return
+		}
+		d := x.dirs[dir]
+		if d == nil || !d.loaded {
+			if d != nil && d.err != nil && d.seq == 0 && !d.stale {
+				x.unfollow()
+			}
+			return
+		}
+		name := strings.TrimPrefix(pathKey(x.seeking)[len(pathKey(dir)):], string(filepath.Separator))
+		name, _, inside := strings.Cut(name, string(filepath.Separator))
+		i := slices.IndexFunc(d.items, func(it treeItem) bool {
+			return (it.kind == kindDir) == inside && pathKey(it.name) == name
+		})
+		switch {
+		case i < 0 && (d.seq != 0 || d.stale):
+			return // it is being read again
+		case i < 0 && !x.reread:
+			// Made since, as by Save As or another program.
+			x.reread = true
+			x.load(dir)
+			return
+		case i < 0:
+			x.unfollow()
+			return
+		case !inside:
+			x.seeking, x.follows = "", d.items[i].path
+			x.chosen.Set(x.follows)
+			x.scroll.Update(inc)
+			return
+		}
+		x.seekAt, x.reread = d.items[i].path, false
+		x.open.Add(x.seekAt)
+		x.sync()
+	}
 }
 
 // ---- Opening, hiding and closing ----
@@ -774,7 +846,7 @@ func (x *explorer) setRoot(root string, items []treeItem, info fs.FileInfo) {
 func (x *explorer) clear() {
 	x.stop()
 	x.gen++
-	x.root, x.reveal = "", ""
+	x.root, x.reveal, x.seeking, x.follows = "", "", "", ""
 	x.dirs = map[string]*dirState{}
 	x.open.Clear()
 	x.chosen.Set("")
