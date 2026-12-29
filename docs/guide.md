@@ -38,7 +38,7 @@ NotepadGo updates itself. It checks for a new version in the background and asks
 
 Choose **File > Open Folder…**, or drop a folder on the window, to browse it in **Explorer** beside your tabs. Press **Ctrl+B** (View > Explorer) to hide or show it; with no folder open, Ctrl+B asks for one. **File > Close Folder** closes the folder and leaves your tabs open.
 
-By default, **Automatic** reuses a workspace with a single blank tab and no folder. If you already have a file, a draft, several tabs or another folder open, the folder opens in a new [workspace](#workspaces) of the same window. Change this under **Preferences > Files > Open folders in** by choosing **New window** (a window per folder) or **Current window** (replace the folder of the workspace shown). All three options bring an already open folder to the front. Files dropped together with a folder open alongside it.
+By default, **Automatic** reuses a workspace with a single blank tab and no folder. If you already have a file, a draft, several tabs or another folder open, the folder opens in a new [workspace](#workspaces) of the same window. Change this under **Preferences > Files > Open folders in** by choosing **New window** (a window per folder) or **Current window** (replace the folder of the workspace shown). All three options bring an already open folder to the front. Files dropped together with a folder open alongside it, unless another open folder holds them.
 
 - Click a file to open it in a tab. A file that is open already, in any window, comes to the front with its unsaved changes. Click a folder to expand it, and drag the edge of Explorer to change its width.
 - With the keyboard, use ↑ and ↓ to move, → and ← to expand and collapse, Enter to open, and Esc to go back to the editor. Letters go to the next name that starts with them.
@@ -53,6 +53,7 @@ By default, **Automatic** reuses a workspace with a single blank tab and no fold
 A window can hold several workspaces, each with its own tabs, folder, Explorer and search. Once there are two, a bar at the left has a button for each: the initials and name of its folder, or **Drafts** for one without a folder. A dot marks unsaved changes.
 
 - Open another folder, or choose **File > New Workspace**, to add one. The **+** under the buttons does both.
+- A file opens in the workspace whose folder contains it, in any window, whether you open it from NotepadGo or from the system. If several do, the innermost folder gets it, unless the workspace you are in contains it too. Other files open in the workspace you are in. A file opened from a sticky note's own **Open** stays with the notes.
 - Click a button to switch, or press **Ctrl+Alt+PageDown** and **Ctrl+Alt+PageUp** for the next and previous one. Tabs, unsaved text and carets stay as you left them.
 - Drag a button onto another to change the order, out of the window to give the workspace a window of its own, or onto another NotepadGo window to move it there.
 - **View > Merge All Windows** moves the workspaces of every other window into the one you are in. Windows that hold nothing close, and sticky notes stay. A window that shows a dialog, or is still saving, is left alone: answer it, then merge again.

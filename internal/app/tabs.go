@@ -283,7 +283,8 @@ func (w *workspace) readForOpen(g *group, path string, ready func(string, textfi
 }
 
 // openRead shows the file read from path in a tab, or the tab that has it
-// already, in whichever window, or tells why it could not be read.
+// already, in whichever window, or tells why it could not be read. A new tab
+// goes to the workspace whose folder holds the file (homeOf), else to w.
 func (w *workspace) openRead(path string, f textfile.File, st textfile.Stamp, err error) {
 	if o, n := w.group().find(path); n != nil {
 		o.choose(n)
@@ -296,7 +297,11 @@ func (w *workspace) openRead(path string, f textfile.File, st textfile.Stamp, er
 		w.showError(fmt.Sprintf("“%s” could not be opened.", filepath.Base(path)), err)
 		return
 	}
-	w.add(newNote(path, f, st), true)
+	dst := w.homeOf(path)
+	dst.add(newNote(path, f, st), true)
+	if dst != w {
+		dst.show()
+	}
 	if w.win != nil || w.group().show != nil {
 		go addRecent(path)
 	}

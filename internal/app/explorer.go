@@ -628,6 +628,34 @@ func (w *workspace) folderWindow(root string, info fs.FileInfo) *workspace {
 	return w.newSpace()
 }
 
+// homeOf is the workspace the file at path opens in when asked for from w: w
+// when its folder holds the file, else the one whose folder does, the
+// innermost when several do, one in the window of w before others. It is w
+// when none does.
+func (w *workspace) homeOf(path string) *workspace {
+	holds := func(o *workspace) bool {
+		return !o.closed && !o.sticky && o.folder != nil && o.folder.root != "" && within(o.folder.root, path)
+	}
+	if w.sticky || holds(w) {
+		return w
+	}
+	home := w
+	for _, o := range w.group().windows {
+		if !holds(o) {
+			continue
+		}
+		if home != w {
+			// Both hold path, so the longer folder is inside the other.
+			d := len(pathKey(o.folder.root)) - len(pathKey(home.folder.root))
+			if d < 0 || d == 0 && (home.frame == w.frame || o.frame != w.frame) {
+				continue
+			}
+		}
+		home = o
+	}
+	return home
+}
+
 // openFolder validates the folder before choosing a window. Files dropped
 // with it go to the same window, or to the original one if the folder fails.
 func (x *explorer) openFolder(path, note string, files ...string) {

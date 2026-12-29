@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Opening a file that is inside a folder you have open now shows it in that folder's workspace instead of the one you are in, such as Drafts.
+
 ## 1.9.0
 
 - Keep several folders in one window. Open Folder now adds a workspace to the window instead of opening another one, and a bar at the left has a button for each: click it, or press Ctrl+Alt+PageDown and Ctrl+Alt+PageUp, to switch. Each workspace keeps its own tabs, folder and search, and a dot marks unsaved changes. The bar shows once there are two, and the next launch brings them all back.

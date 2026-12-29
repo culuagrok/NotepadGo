@@ -83,6 +83,54 @@ func TestFolderOpensWorkspace(t *testing.T) {
 	}
 }
 
+// A file opens in the workspace whose folder holds it, whichever asked: the
+// innermost folder, unless the one asked from holds it too.
+func TestFileOpensInWorkspaceOfItsFolder(t *testing.T) {
+	notes, at := planFolder(t)
+	putFiles(t, filepath.Dir(notes), "Notes2/other.md", "Notes/Projects/more.md", "Notes/top.md")
+	g := newGroup(nil)
+	drafts := g.newWorkspace()
+	drafts.newTab()
+	drafts.active().code.Buffer.Reset("draft")
+	drafts.active().syncText()
+	outer, inner := drafts.newSpace(), drafts.newSpace()
+	outer.explorer().root = notes
+	inner.explorer().root = at("Notes/Projects")
+	open := func(from *workspace, name string, want *workspace) {
+		t.Helper()
+		g.focus(from)
+		from.open([]string{at(name)})
+		if o, n := g.find(at(name)); n == nil || o != want || want.active() != n || g.target() != want || !want.fronts() {
+			t.Fatalf("%s: drafts %q, Notes %q, Projects %q", name, names(drafts), names(outer), names(inner))
+		}
+	}
+	open(drafts, "Notes/top.md", outer)
+	open(drafts, "Notes/Projects/app.md", inner)
+	open(outer, "Notes/Projects/more.md", outer)
+	open(drafts, "Notes2/other.md", drafts) // only starts like Notes
+	open(inner, "Elsewhere/far.md", inner)
+	// Opened again, a file shows where it is.
+	open(drafts, "Notes/Projects/more.md", outer)
+	if got := names(outer); !slices.Equal(got, []string{"top.md", "more.md"}) {
+		t.Fatalf("Notes has %q", got)
+	}
+
+	// Files the system opens, several at once, each go to their own.
+	g.focus(drafts)
+	g.openFiles([]string{at("Elsewhere/near-far.md"), at("Notes/Archive/ideas.md")})
+	if g.target() != outer || outer.active().title() != "ideas.md" || drafts.active().title() != "near-far.md" {
+		t.Fatalf("drafts %q, Notes %q", names(drafts), names(outer))
+	}
+
+	// A folder in another window counts too; a sticky note's does not.
+	other := g.newWorkspace()
+	other.newTab()
+	open(other, "Notes/.hidden/secret.md", outer)
+	outer.explorer().root = ""
+	other.explorer().root, other.sticky = notes, true
+	open(drafts, "Notes/node_modules/dep.md", drafts)
+}
+
 func TestCycleAndCloseWorkspaces(t *testing.T) {
 	g := newGroup(nil)
 	a := g.newWorkspace()
@@ -441,7 +489,7 @@ func TestDragWorkspaces(t *testing.T) {
 }
 
 func TestMergeWindows(t *testing.T) {
-	notes, _ := planFolder(t)
+	notes, at := planFolder(t)
 	g := newGroup(nil)
 	a := g.newWorkspace()
 	a.newTab()
@@ -462,7 +510,7 @@ func TestMergeWindows(t *testing.T) {
 	busy.active().closing = true // its window asks whether to save
 	reading := g.newWorkspace()
 	reading.newTab()
-	path := filepath.Join(notes, "app.md")
+	path := at("Elsewhere/app.md")
 	os.WriteFile(path, []byte("read"), 0o644)
 	land := reading.readForOpen(g, path, reading.openRead) // a file still being read
 

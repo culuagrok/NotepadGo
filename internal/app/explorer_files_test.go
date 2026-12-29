@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"notepad/internal/textfile"
 )
 
 func TestCheckName(t *testing.T) {
@@ -104,6 +106,19 @@ func opsFixture(t *testing.T, names ...string) (w *workspace, x *explorer, at fu
 	errs = told(t)
 	x.openFolder(dir, "")
 	return w, x, func(n string) string { return filepath.Join(dir, filepath.FromSlash(n)) }, errs
+}
+
+// openHere opens files in w even when the folder of another workspace holds
+// them, as dragging their tabs there does.
+func openHere(t *testing.T, w *workspace, paths ...string) {
+	t.Helper()
+	for _, p := range paths {
+		f, st, err := textfile.Load(p, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.add(newNote(p, f, st), true)
+	}
 }
 
 func (x *explorer) submit(name string) {
@@ -212,7 +227,7 @@ func TestRenameEntries(t *testing.T) {
 	// One opened while the name is typed keeps it too.
 	putFiles(t, at("dir"), "late.md")
 	w2 := g.newWorkspace()
-	w2.openNow([]string{at("dir/late.md")})
+	openHere(t, w2, at("dir/late.md"))
 	x.submit("dir2")
 	if !strings.Contains(x.naming.problem.Peek(), "late.md (another window)") {
 		t.Fatalf("a file opened meanwhile: %q", x.naming.problem.Peek())
@@ -435,7 +450,7 @@ func TestNameDialog(t *testing.T) {
 func TestNamesOfOpenTabs(t *testing.T) {
 	w, x, at, _ := opsFixture(t, "notes.md", "draft.md", "dir/in.md", "other/in.md")
 	o := w.group().newWorkspace()
-	o.openNow([]string{at("notes.md"), at("dir/in.md")})
+	openHere(t, o, at("notes.md"), at("dir/in.md"))
 	notes, in := o.notes[0], o.notes[1]
 	os.Remove(at("notes.md"))
 	os.RemoveAll(at("dir"))

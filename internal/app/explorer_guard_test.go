@@ -85,7 +85,8 @@ func TestOpenDuringTrash(t *testing.T) {
 	o := w.group().newWorkspace()
 	o.newTab()
 	has := func() bool {
-		return slices.ContainsFunc(o.notes, func(n *note) bool { return n.path == at("dir/a.md") })
+		_, n := w.group().find(at("dir/a.md"))
+		return n != nil
 	}
 	x.toast = func(string) {
 		o.openNow([]string{at("dir/a.md")})
@@ -141,7 +142,7 @@ func TestClaims(t *testing.T) {
 	confirmTrash = func(*workspace, entryRef) bool { return true }
 	g := w.group()
 	o := g.newWorkspace()
-	o.openNow([]string{at("dir/in/a.md")})
+	openHere(t, o, at("dir/in/a.md"))
 	o.remove(o.notes[0])
 	ox := o.explorer()
 	ox.trash = x.trash
@@ -240,8 +241,8 @@ func TestOpenReadAcrossRename(t *testing.T) {
 	deliver := o.readForOpen(w.group(), at("a.md"), o.openRead)
 	rename("a.md", "b.md")
 	deliver()
-	if o.active().path != "" {
-		t.Fatalf("opened the old path %q", o.active().path)
+	if o.active().path != "" || w.active().path != "" {
+		t.Fatalf("opened the old path %q%q", o.active().path, w.active().path)
 	}
 
 	// If another file now has that path, read its contents afresh.
@@ -249,8 +250,9 @@ func TestOpenReadAcrossRename(t *testing.T) {
 	rename("b.md", "c.md")
 	rename("other.md", "b.md")
 	deliver()
-	if o.active().path != at("b.md") || o.active().text() != "text of other.md" {
-		t.Fatalf("opened %q with %q", o.active().path, o.active().text())
+	// It goes to w, which has the folder.
+	if w.active().path != at("b.md") || w.active().text() != "text of other.md" {
+		t.Fatalf("opened %q with %q", w.active().path, w.active().text())
 	}
 }
 
