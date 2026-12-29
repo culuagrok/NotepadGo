@@ -70,6 +70,9 @@ func languageFor(path string) *editor.Language {
 	if isMarkdown(path) {
 		return editor.LanguageFor("x.md")
 	}
+	if l := scriptLanguage(path); l != nil {
+		return l
+	}
 	return editor.LanguageFor(path)
 }
 

@@ -22,7 +22,7 @@ NotepadGo updates itself. It checks for a new version in the background and asks
 - **Tabs.** Every open file gets a tab, and each tab has its own undo history.
 - **Multiple selections**, as in Sublime Text: Ctrl+D adds the next match, Alt+click adds a caret, Alt+Shift+drag selects a column.
 - **Word wrap** (Alt+Z) and **zoom** (Ctrl + mouse wheel, Ctrl+= / Ctrl+-).
-- **Syntax highlighting** for about 40 formats, including JSON, YAML, HTML, Go and Markdown.
+- **Syntax highlighting** for about 40 formats, including JSON, YAML, HTML, Go, Markdown, PowerShell, Batch, INI and AutoHotkey.
 - **Alternate line colors** (**View > Alternate Line Colors**) tint every other line so long rows, logs and CSV data are easier to follow. Choose the colors in Preferences under **Odd line color** and **Even line color**: `auto` for a light tint of the theme's accent color (distinct from the gray active-line highlight), a hex color such as `#80808018` (the last two digits set opacity), or blank for none.
 - **Markdown live preview** (Ctrl+Shift+V) renders tables, pictures, checkboxes, Mermaid diagrams (drawn by [Pele](https://pele.run)) and LaTeX math (`$x^2$`, `\(…\)`, and `$$…$$` or `\[…\]` blocks, drawn by [MathJax](https://www.mathjax.org)) in place, with no browser or network. Move the caret to a line to edit its Markdown. Use the **Outline** (Ctrl+Shift+O) to jump between headings.
 - **[Subscription tracker](subscriptions.md)** shows upcoming renewals and monthly and yearly costs by currency in a Markdown note. Run **Insert Subscription Tracker** from the command palette to start. Use the bell for optional renewal and trial reminders. The chart shows spending by service and a 12-month forecast.

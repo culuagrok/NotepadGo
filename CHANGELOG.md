@@ -5,6 +5,7 @@
 - Opening a file that is inside a folder you have open now shows it in that folder's workspace instead of the one you are in, such as Drafts.
 - A power cut or crash in the middle of a save no longer loses text: the next launch has all of it in the tab, unsaved, and tells you. When the disk has no room for a longer version, the file keeps the one it had.
 - Unsaved notes now survive a damaged list of open tabs. NotepadGo reopens the tabs of the launch before, brings back unsaved text that belongs to no tab as “Recovered”, and keeps the damaged list.
+- PowerShell, Batch and AutoHotkey (v1 and v2) files are now colored, and INI files have colors of their own, so a # or an apostrophe in a value stays text.
 
 ## 1.9.0
 
