@@ -347,7 +347,7 @@ func Run() {
 		mygo.App.SetName(profileName())
 	}
 	// Files opened while NotepadGo runs open in its tabs.
-	if !mygo.App.RequestSingleInstanceLock() {
+	if !requestInstanceLock() {
 		return
 	}
 	// A test build started with --quit only asks the running one to quit
