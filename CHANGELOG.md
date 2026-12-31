@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.11.0
 
 - Explorer now shows which file you are in. Open a note or switch tabs, and it expands the folders around the file, selects it and scrolls to it.
 - On Windows, NotepadGo no longer opens a second copy of all your windows when it is started with a different temporary folder, as can happen after signing in. The two copies could overwrite each other’s tabs and unsaved text.
