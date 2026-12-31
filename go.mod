@@ -7,6 +7,8 @@ tool github.com/egoist/mygo/cmd/mygo
 require (
 	github.com/dop251/goja v0.0.0-20261203221755-2444fb574d84
 	github.com/egoist/mygo v1.0.0-beta.19
+	github.com/go-tex/math v0.68.0
+	github.com/tetratelabs/wazero v1.12.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/text v0.43.0
 )
@@ -15,7 +17,9 @@ require (
 	github.com/ProtonMail/go-crypto v1.4.1 // indirect
 	github.com/cloudflare/circl v1.6.2 // indirect
 	github.com/dlclark/regexp2/v2 v2.11.0 // indirect
+	github.com/dsnet/compress v0.0.2-0.20230904184137-39efe44ab707 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
+	github.com/go-opentype/opentype v0.27.0 // indirect
 	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect
 	github.com/google/pprof v0.0.0-20230207041349-798e818bf904 // indirect

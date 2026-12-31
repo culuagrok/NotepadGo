@@ -1,24 +1,17 @@
-// Package latex draws TeX math as SVG with MathJax
-// (https://www.mathjax.org), run in a JavaScript engine written in Go, as
-// package mermaid runs Pele: no browser nor network is needed.
+// Package latex draws TeX math as SVG, with no browser nor network. One of
+// three engines draws a formula: go-tex/math, RaTeX or MathJax.
 package latex
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/dop251/goja"
 )
-
-//go:embed mathjax/mathjax.global.js
-var mathjaxJS string
 
 // Timeout is how long a formula may take to draw.
 const Timeout = 5 * time.Second
@@ -32,103 +25,68 @@ type Math struct {
 }
 
 var (
-	mu     sync.Mutex // the engine draws one formula at a time
-	vm     *goja.Runtime
-	render goja.Callable
-	setup  error
+	errNoPicture = errors.New("the formula made no picture")
+	errEmpty     = errors.New("the formula is empty")
 )
 
-// load starts the engine with MathJax, once: it takes a moment.
-func load() error {
-	if vm != nil || setup != nil {
-		return setup
-	}
-	r := goja.New()
-	r.Set("globalThis", r.GlobalObject())
-	if _, err := r.RunString(mathjaxJS); err != nil {
-		setup = err
-		return err
-	}
-	fn, ok := goja.AssertFunction(r.Get("texToSVG"))
-	if !ok {
-		setup = errors.New("latex: texToSVG is not a function")
-		return setup
-	}
-	vm, render = r, fn
-	return nil
+// engine draws formulas, one at a time. It loads what it needs with the
+// first, until unload.
+type engine interface {
+	render(ctx context.Context, tex string, display bool) (Math, error)
+	unload()
 }
 
-// viewBox reads the viewBox MathJax gives its SVG, in thousandths of an
-// em, the baseline at y 0.
-var viewBox = regexp.MustCompile(`viewBox="([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)"`)
+var (
+	mu      sync.Mutex // the engines draw one formula at a time
+	engines = map[string]engine{"gotex": &goTeX{}, "ratex": &raTeX{}, "ratexwasm": &raTeXWasm{}, "mathjax": &mathJax{}}
+)
+
+// order is the engines tried in turn: the first that can draw a formula
+// does. NOTEPAD_MATH names others, as in "ratex,mathjax", to compare them.
+var order = func() []string {
+	if v := os.Getenv("NOTEPAD_MATH"); v != "" {
+		return strings.Split(v, ",")
+	}
+	return []string{"ratex", "mathjax"}
+}()
 
 // Render returns the formula tex drawn, display math when display, or
 // why it could not draw it. It is slow the first time, and safe from any
 // goroutine.
 func Render(ctx context.Context, tex string, display bool) (Math, error) {
-	mu.Lock()
-	defer mu.Unlock()
-	if err := ctx.Err(); err != nil {
-		return Math{}, err
-	}
-	if err := load(); err != nil {
-		return Math{}, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, Timeout)
-	defer cancel()
-	stop := context.AfterFunc(ctx, func() { vm.Interrupt(ctx.Err()) })
-	defer func() {
-		stop()
-		vm.ClearInterrupt()
-	}()
-	v, err := render(goja.Undefined(), vm.ToValue(tex), vm.ToValue(display))
-	if err != nil {
-		return Math{}, jsError(err)
-	}
-	return sized(v.String())
+	return renderWith(ctx, order, tex, display)
 }
 
-// sized gives the SVG of a formula a size in DIPs, an em 16 wide, in place
-// of MathJax's ex, and reads its size in ems.
-func sized(svg string) (Math, error) {
-	if !strings.HasPrefix(svg, "<svg") {
-		return Math{}, errors.New("MathJax made no picture")
-	}
-	m := viewBox.FindStringSubmatch(svg)
-	if m == nil {
-		return Math{}, errors.New("MathJax made a picture of no size")
-	}
-	var f [4]float64
-	for i := range f {
-		x, err := strconv.ParseFloat(m[i+1], 64)
-		if err != nil {
-			return Math{}, err
+// renderWith is Render with the engines named, whose last tells what is
+// wrong with a formula none can draw.
+func renderWith(ctx context.Context, names []string, tex string, display bool) (m Math, err error) {
+	mu.Lock()
+	defer mu.Unlock()
+	err = errors.New("latex: no engine")
+	for _, name := range names {
+		if cerr := ctx.Err(); cerr != nil {
+			return Math{}, cerr
 		}
-		f[i] = x
-	}
-	minY, w, h := f[1], f[2], f[3]
-	if w <= 0 || h <= 0 {
-		return Math{}, errors.New("the formula is empty")
-	}
-	// MathJax shows an error of its own, in a red box, for TeX it can't
-	// read; say it instead.
-	if i := strings.Index(svg, `data-mjx-error="`); i >= 0 {
-		msg := svg[i+len(`data-mjx-error="`):]
-		if j := strings.IndexByte(msg, '"'); j >= 0 {
-			msg = msg[:j]
+		e := engines[name]
+		if e == nil {
+			return Math{}, fmt.Errorf("latex: no engine %q", name)
 		}
-		return Math{}, errors.New(unescape(msg))
+		if m, err = safely(e, ctx, tex, display); err == nil {
+			return m, nil
+		}
 	}
-	end := strings.IndexByte(svg, '>')
-	head := svg[:end]
-	head = attr.ReplaceAllString(head, "")
-	head += fmt.Sprintf(` width="%.2f" height="%.2f"`, w/1000*16, h/1000*16)
-	return Math{
-		SVG:    head + svg[end:],
-		Width:  float32(w / 1000),
-		Ascent: float32(-minY / 1000),
-		Depth:  float32((h + minY) / 1000),
-	}, nil
+	return Math{}, err
+}
+
+// safely keeps a panic of an engine from the formulas after.
+func safely(e engine, ctx context.Context, tex string, display bool) (m Math, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			e.unload()
+			err = fmt.Errorf("%v", r)
+		}
+	}()
+	return e.render(ctx, tex, display)
 }
 
 // At returns the SVG sized for text em DIPs large.
@@ -141,26 +99,3 @@ func (m Math) At(em float32) []byte {
 
 // attr matches the attributes of MathJax's <svg> that sized replaces.
 var attr = regexp.MustCompile(` (width|height|style)="[^"]*"`)
-
-func unescape(s string) string {
-	return strings.NewReplacer("&quot;", "\"", "&lt;", "<", "&gt;", ">", "&#39;", "'", "&amp;", "&").Replace(s)
-}
-
-// jsError is the message of an error MathJax threw, without the engine's
-// stack.
-func jsError(err error) error {
-	var ex *goja.Exception
-	if errors.As(err, &ex) {
-		if o, ok := ex.Value().(*goja.Object); ok {
-			if m := o.Get("message"); m != nil && !goja.IsUndefined(m) {
-				return errors.New(m.String())
-			}
-		}
-		return errors.New(ex.Value().String())
-	}
-	var in *goja.InterruptedError
-	if errors.As(err, &in) {
-		return errors.New("the formula took too long to draw")
-	}
-	return err
-}
