@@ -8,9 +8,12 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+ratex-font = { git = "https://github.com/erweixin/RaTeX", tag = "v0.1.16" }
 ratex-types = { git = "https://github.com/erweixin/RaTeX", tag = "v0.1.16" }
 ratex-parser = { git = "https://github.com/erweixin/RaTeX", tag = "v0.1.16", features = ["mhchem"] }
 ratex-layout = { git = "https://github.com/erweixin/RaTeX", tag = "v0.1.16", features = ["mhchem"] }
+ttf-parser = "0.25"
+unicode-normalization = "0.1"
 ratex-svg = { git = "https://github.com/erweixin/RaTeX", tag = "v0.1.16", features = ["embed-fonts"] }
 
 # Panics unwind, so that one is an error of the formula and not a crash of the app.

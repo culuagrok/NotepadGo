@@ -17,7 +17,7 @@ var mathjaxJS string
 
 // mathJax draws formulas with MathJax (https://www.mathjax.org), run in a
 // JavaScript engine written in Go. It knows the most TeX, and needs the
-// most memory, some 100 MB while loaded.
+// most memory, some 70 MB while loaded.
 type mathJax struct {
 	vm   *goja.Runtime
 	draw goja.Callable
@@ -25,9 +25,6 @@ type mathJax struct {
 
 // load starts the engine with MathJax: it takes a moment.
 func (e *mathJax) load() error {
-	if e.vm != nil {
-		return nil
-	}
 	r := goja.New()
 	r.Set("globalThis", r.GlobalObject())
 	if _, err := r.RunString(mathjaxJS); err != nil {
@@ -41,16 +38,24 @@ func (e *mathJax) load() error {
 	return nil
 }
 
-func (e *mathJax) unload() { e.vm, e.draw = nil, nil }
-
 // viewBox reads the viewBox MathJax gives its SVG, in thousandths of an
 // em, the baseline at y 0.
 var viewBox = regexp.MustCompile(`viewBox="([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)"`)
 
 func (e *mathJax) render(ctx context.Context, tex string, display bool) (Math, error) {
-	if err := e.load(); err != nil {
-		return Math{}, err
+	if e.vm == nil {
+		if err := e.load(); err != nil {
+			return Math{}, err
+		}
+		for _, d := range defined {
+			e.run(ctx, d, false) // for its macros
+		}
 	}
+	return e.run(ctx, tex, display)
+}
+
+// run draws tex with MathJax loaded.
+func (e *mathJax) run(ctx context.Context, tex string, display bool) (Math, error) {
 	vm := e.vm
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
@@ -127,7 +132,7 @@ func jsError(err error) error {
 	}
 	var in *goja.InterruptedError
 	if errors.As(err, &in) {
-		return errors.New("the formula took too long to draw")
+		return errSlow
 	}
 	return err
 }

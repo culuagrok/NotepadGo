@@ -1,13 +1,13 @@
-// Package latex draws TeX math as SVG, with no browser nor network. One of
-// three engines draws a formula: go-tex/math, RaTeX or MathJax.
+// Package latex draws TeX math as SVG, with no browser nor network: with
+// RaTeX on Windows, and with MathJax elsewhere and for what RaTeX can't draw.
 package latex
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -27,66 +27,53 @@ type Math struct {
 var (
 	errNoPicture = errors.New("the formula made no picture")
 	errEmpty     = errors.New("the formula is empty")
+	errSlow      = errors.New("the formula took too long to draw")
 )
 
-// engine draws formulas, one at a time. It loads what it needs with the
-// first, until unload.
-type engine interface {
-	render(ctx context.Context, tex string, display bool) (Math, error)
-	unload()
-}
+// errNoRaTeX is why RaTeX draws nothing on the systems it isn't built for.
+var errNoRaTeX = errors.New("latex: RaTeX is not built for this system")
+
+// idle is how long MathJax stays loaded after it drew a formula.
+const idle = 30 * time.Second
 
 var (
-	mu      sync.Mutex // the engines draw one formula at a time
-	engines = map[string]engine{"gotex": &goTeX{}, "ratex": &raTeX{}, "ratexwasm": &raTeXWasm{}, "mathjax": &mathJax{}}
+	mu      sync.Mutex // guards the engines, which draw one formula at a time
+	mathjax mathJax
+	unload  *time.Timer // unloads mathjax once idle
 )
 
-// order is the engines tried in turn: the first that can draw a formula
-// does. NOTEPAD_MATH names others, as in "ratex,mathjax", to compare them.
-var order = func() []string {
-	if v := os.Getenv("NOTEPAD_MATH"); v != "" {
-		return strings.Split(v, ",")
-	}
-	return []string{"ratex", "mathjax"}
-}()
-
 // Render returns the formula tex drawn, display math when display, or
-// why it could not draw it. It is slow the first time, and safe from any
-// goroutine.
+// why it could not draw it. RaTeX draws it, or MathJax what RaTeX can't.
+// It is safe from any goroutine.
 func Render(ctx context.Context, tex string, display bool) (Math, error) {
-	return renderWith(ctx, order, tex, display)
-}
-
-// renderWith is Render with the engines named, whose last tells what is
-// wrong with a formula none can draw.
-func renderWith(ctx context.Context, names []string, tex string, display bool) (m Math, err error) {
 	mu.Lock()
 	defer mu.Unlock()
-	err = errors.New("latex: no engine")
-	for _, name := range names {
-		if cerr := ctx.Err(); cerr != nil {
-			return Math{}, cerr
-		}
-		e := engines[name]
-		if e == nil {
-			return Math{}, fmt.Errorf("latex: no engine %q", name)
-		}
-		if m, err = safely(e, ctx, tex, display); err == nil {
+	if err := ctx.Err(); err != nil {
+		return Math{}, err
+	}
+	if !hasMacros(tex) {
+		if m, err := drawRaTeX(tex, display); err == nil {
 			return m, nil
 		}
 	}
-	return Math{}, err
+	if unload != nil {
+		unload.Stop()
+	}
+	defer func() { unload = time.AfterFunc(idle, unloadMathJax) }()
+	m, err := mathjax.render(ctx, tex, display)
+	if err != errSlow {
+		keepMacros(tex)
+	}
+	return m, err
 }
 
-// safely keeps a panic of an engine from the formulas after.
-func safely(e engine, ctx context.Context, tex string, display bool) (m Math, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			e.unload()
-			err = fmt.Errorf("%v", r)
-		}
-	}()
-	return e.render(ctx, tex, display)
+// unloadMathJax gives the memory of MathJax back to the system. The next
+// formula that needs it loads it again.
+func unloadMathJax() {
+	mu.Lock()
+	mathjax = mathJax{}
+	mu.Unlock()
+	debug.FreeOSMemory()
 }
 
 // At returns the SVG sized for text em DIPs large.
@@ -97,5 +84,5 @@ func (m Math) At(em float32) []byte {
 	return []byte(head + m.SVG[end:])
 }
 
-// attr matches the attributes of MathJax's <svg> that sized replaces.
+// attr matches the attributes that size an <svg>, which At replaces.
 var attr = regexp.MustCompile(` (width|height|style)="[^"]*"`)
