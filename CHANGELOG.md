@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.0
+
+- On Windows, notes with formulas use much less memory: one with 43 formulas went from 140 MB to 74 MB. [RaTeX](https://github.com/erweixin/RaTeX) now draws them, and draws them faster. MathJax still draws the few RaTeX can't, and formulas that use macros of your own.
+- On every system, MathJax gives its memory back 30 seconds after it was last needed.
+- On Windows, Vietnamese text inside formulas is evenly spaced, with no gaps around letters such as ế and ệ.
+
 ## 1.11.0
 
 - Explorer now shows which file you are in. Open a note or switch tabs, and it expands the folders around the file, selects it and scrolls to it.
